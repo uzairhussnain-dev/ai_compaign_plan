@@ -73,7 +73,7 @@ Key/value store of brand settings, mirrored from config/brand.json so workflows 
 | `setting_key` | string | yes | PK | dot.path, e.g. visual.colors.primary | `brand_name` |
 | `setting_value` | string | yes |  | string; JSON for objects/arrays | `BRAND_NAME_PLACEHOLDER` |
 | `value_type` | string | yes |  | one of: `string`, `number`, `boolean`, `json` | `string` |
-| `source` | string | yes |  | one of: `config_file`, `manual` | `config_file` |
+| `source` | string | yes |  | one of: `config_file`, `workflow_generated`, `manual`; config_file = mirrored from config/brand.json (WF-01); workflow_generated = written by a workflow, e.g. strategy.<campaign_id>.* (WF-02); manual = edited by you | `config_file` |
 | `updated_at` | date | yes |  |  | `2026-12-12T11:30:00+05:00` |
 
 <details><summary>Example record</summary>

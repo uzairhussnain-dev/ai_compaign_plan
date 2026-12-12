@@ -149,13 +149,42 @@ test('WF-00 validate: one request per call', async () => {
   assert.match(r[0].errors.join(' '), /exactly one request/);
 });
 
+test('WF-00 validate: dates are stored as explicit UTC instants, never left to the server timezone', async () => {
+  const r = await validate({ action: 'insert', table: 'campaigns', payload: { ...campaign(), start_date: '2099-12-01', end_date: '2099-12-05', created_at: '2026-12-12T12:00:00+05:00', updated_at: '2026-12-12T12:00' } });
+  assert.equal(r.valid, true, r.errors?.join('; '));
+  assert.equal(r.rows[0].start_date, '2099-12-01T00:00:00.000Z', 'date-only column = calendar day at UTC midnight');
+  assert.equal(r.rows[0].created_at, '2026-12-12T07:00:00.000Z');
+  assert.equal(r.rows[0].updated_at, '2026-12-12T07:00:00.000Z', 'a timestamp without offset is Asia/Karachi');
+  const ts = await validate({ action: 'insert', table: 'campaigns', payload: { ...campaign(), start_date: '2099-12-01T23:30:00+05:00' } });
+  assert.equal(ts.rows[0].start_date, '2099-12-01T00:00:00.000Z', 'a timestamp in a date-only column becomes its Karachi calendar day');
+  const late = await validate({ action: 'insert', table: 'campaigns', payload: { ...campaign(), start_date: '2099-12-01T20:30:00Z' } });
+  assert.equal(late.rows[0].start_date, '2099-12-02T00:00:00.000Z', '20:30 UTC is already the next day in Karachi');
+  const bad = await validate({ action: 'insert', table: 'campaigns', payload: { ...campaign(), start_date: '2099-02-30' } });
+  assert.match(bad.errors.join(' '), /is not a real date/);
+  const f = await validate({ action: 'list', table: 'campaigns', filter: { start_date: '2099-12-01' } });
+  assert.equal(f.conditions[0].keyValue, '2099-12-01T00:00:00.000Z');
+});
+
+test('WF-00 build response: *_date as YYYY-MM-DD, timestamps in +05:00', async () => {
+  const req = { route: 'read', action: 'list', table: 'campaigns', pk: 'campaign_id', columns: ['campaign_id', 'start_date', 'created_at', 'budget_total'], column_types: { campaign_id: 'string', start_date: 'date', created_at: 'date', budget_total: 'number' }, warnings: [], backend: 'datatable', table_prefix: 'test_', physical_table: 'test_campaigns' };
+  const [res] = await runCode(codeOf(WF00, 'Build Response'), { input: [{ id: 1, campaign_id: 'C', start_date: '2099-12-01T00:00:00.000Z', created_at: '2026-12-12T07:00:00.000Z', budget_total: null }], nodes: { 'Validate Request': [req] } });
+  assert.deepEqual(res.rows[0], { campaign_id: 'C', start_date: '2099-12-01', created_at: '2026-12-12T12:00:00.000+05:00', budget_total: null });
+});
+
+test('data model: date-only columns are exactly the *_date columns', () => {
+  for (const t of model.tables) for (const c of t.columns.filter((x) => x.type === 'date')) {
+    if (c.example === '' || c.example === null) continue;
+    assert.equal(/^\d{4}-\d{2}-\d{2}$/.test(c.example), /_date$/.test(c.name), `${t.key}.${c.name} example ${c.example}`);
+  }
+});
+
 test('WF-00 validate: log fills id, level and timestamp', async () => {
   const r = await validate({ action: 'log', payload: { workflow: 'WF-01 | Campaign Initialization', execution_id: '42', event: 'started', message: 'ok' } });
   assert.equal(r.valid, true, r.errors?.join('; '));
   assert.equal(r.table, 'execution_log');
   assert.match(r.rows[0].log_id, /^LOG-42-started-[0-9a-f]{8}$/);
   assert.equal(r.rows[0].level, 'info');
-  assert.match(r.rows[0].logged_at, /\+05:00$/);
+  assert.match(r.rows[0].logged_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/, 'stored as an explicit UTC instant');
 });
 
 test('WF-00 validate: bootstrap lists all 12 tables with prefix', async () => {

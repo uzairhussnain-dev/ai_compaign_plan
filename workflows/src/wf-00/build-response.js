@@ -14,9 +14,20 @@ const ran = (name) => {
   }
 };
 
+// Dates come back readable and independent of the server's timezone:
+// *_date columns as YYYY-MM-DD, timestamps as ISO 8601 in Asia/Karachi (+05:00).
+const types = req.column_types || {};
+function formatValue(c, v) {
+  if (v === undefined || v === null) return null;
+  if (types[c] !== 'date') return v;
+  const ms = Date.parse(v);
+  if (Number.isNaN(ms)) return v;
+  if (/_date$/.test(c)) return new Date(ms).toISOString().slice(0, 10);
+  return new Date(ms + 5 * 3600 * 1000).toISOString().replace('Z', '+05:00');
+}
 function cleanRow(r) {
   const out = {};
-  for (const c of req.columns) out[c] = r[c] === undefined ? null : r[c];
+  for (const c of req.columns) out[c] = formatValue(c, r[c]);
   return out;
 }
 

@@ -14,6 +14,8 @@ export const IDS = Object.freeze({
   WF00: 'Wf00DataAccess01',
   WF01: 'Di9njXxf9J5ODYGa', // your original WF-01 workflow, kept
   TEST_WF01: 'WfT01CampaignTst',
+  WF02: 'Wf02Strategist01',
+  TEST_WF02: 'WfT02StrategyTst',
   WF99: 'Wf99ErrorHandler',
   TEST_WF00: 'WfT00DataTests01',
   TEST_WF99: 'WfT99ErrorTest01',
@@ -25,6 +27,8 @@ export const NAMES = Object.freeze({
   WF00: 'WF-00 | Data Access',
   WF01: 'WF-01 | Campaign Initialization',
   TEST_WF01: 'TEST | WF-01 Campaign Initialization Tests',
+  WF02: 'WF-02 | AI Marketing Strategist',
+  TEST_WF02: 'TEST | WF-02 AI Marketing Strategist Tests',
   WF99: 'WF-99 | Error Handler',
   TEST_WF00: 'TEST | WF-00 Data Access Tests',
   TEST_WF99: 'TEST | WF-99 Error Handler Test',

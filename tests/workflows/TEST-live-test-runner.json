@@ -1,7 +1,7 @@
 {
   "id": "WfTLiveRunner001",
   "name": "TEST | Live Test Runner",
-  "description": "Starts the TEST harnesses inside the n8n server. POST {\"suite\":\"ping\"|\"wf00\"|\"wf99\"|\"wf01\"}. Localhost only; published only during npm run test:workflows.",
+  "description": "Starts the TEST harnesses inside the n8n server. POST {\"suite\":\"ping\"|\"wf00\"|\"wf99\"|\"wf01\"|\"wf02\"}. Localhost only; published only during npm run test:workflows.",
   "active": false,
   "isArchived": false,
   "nodes": [
@@ -126,6 +126,30 @@
               },
               "renameOutput": true,
               "outputKey": "wf01"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-wf02",
+                    "leftValue": "={{ $json.body.suite }}",
+                    "rightValue": "wf02",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "wf02"
             }
           ]
         },
@@ -233,6 +257,31 @@
         400
       ],
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WfT02StrategyTst",
+          "cachedResultName": "TEST | WF-02 AI Marketing Strategist Tests",
+          "cachedResultUrl": "/workflow/WfT02StrategyTst"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "888441d3-1131-4260-a8de-3310d91b214b",
+      "name": "Run WF-02 Suite",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        600
+      ],
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -273,6 +322,13 @@
         [
           {
             "node": "Run WF-01 Suite",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run WF-02 Suite",
             "type": "main",
             "index": 0
           }

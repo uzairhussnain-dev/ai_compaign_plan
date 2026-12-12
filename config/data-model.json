@@ -17,7 +17,7 @@
         { "name": "setting_key", "type": "string", "pk": true, "required": true, "rule": "dot.path, e.g. visual.colors.primary", "example": "brand_name" },
         { "name": "setting_value", "type": "string", "required": true, "rule": "string; JSON for objects/arrays", "example": "BRAND_NAME_PLACEHOLDER" },
         { "name": "value_type", "type": "string", "required": true, "enum": ["string", "number", "boolean", "json"], "example": "string" },
-        { "name": "source", "type": "string", "required": true, "enum": ["config_file", "manual"], "example": "config_file" },
+        { "name": "source", "type": "string", "required": true, "enum": ["config_file", "workflow_generated", "manual"], "rule": "config_file = mirrored from config/brand.json (WF-01); workflow_generated = written by a workflow, e.g. strategy.<campaign_id>.* (WF-02); manual = edited by you", "example": "config_file" },
         { "name": "updated_at", "type": "date", "required": true, "example": "2026-12-12T11:30:00+05:00" }
       ]
     },

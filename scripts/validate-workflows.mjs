@@ -83,6 +83,12 @@ function walkStrings(obj, path, fn) {
 }
 
 function outputCount(node) {
+  // "On error: continue (using error output)" adds an extra output after the normal ones.
+  const extra = node.onError === 'continueErrorOutput' ? 1 : 0;
+  return baseOutputCount(node) + extra;
+}
+
+function baseOutputCount(node) {
   if (node.type === 'n8n-nodes-base.if') return 2;
   if (node.type === 'n8n-nodes-base.switch') {
     const p = node.parameters || {};
@@ -127,6 +133,9 @@ export function validateWorkflow(wf, file, allWorkflows) {
       for (const [k, c] of Object.entries(n.credentials)) {
         const extra = Object.keys(c || {}).filter((x) => !['id', 'name'].includes(x));
         if (extra.length) E(`${where}: credential ${k} carries fields other than id/name`);
+        if (!c || typeof c.name !== 'string' || !c.name) E(`${where}: credential ${k} must be referenced by name`);
+        // n8n refuses to publish a workflow whose credential reference does not resolve.
+        if (!c || typeof c.id !== 'string' || !c.id) E(`${where}: credential ${k} has no id; n8n will not publish this workflow (leave the credential out until it exists)`);
       }
     }
     if (n.disabled) warnings.push(`${where} is disabled`);

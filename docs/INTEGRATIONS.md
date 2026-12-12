@@ -51,8 +51,11 @@ Until then, workflows request `responseMimeType: application/json` and validate 
    - Credential name: `Gemini API Key`
    - Name: `x-goog-api-key`
    - Value: *(paste your key here, in n8n only)*
-4. In `config/settings.json`, set `"ai": { "enabled": true, … }`. The container reads `config/` live, so no restart is needed.
-5. Tell me "Gemini credential created". I'll run the live tests without ever seeing the key.
+4. Open **WF-02 | AI Marketing Strategist → Call Gemini API** and pick `Gemini API Key` in the credential field, then save. (The imported node ships without a credential: n8n refuses to publish a workflow that names a credential that does not exist yet. Alternatively tell me the credential exists and I link it by its ID, which is not a secret, in the build. The same step will apply to the Gemini nodes in WF-03 and WF-07.)
+5. In `config/settings.json`, set `"ai": { "enabled": true, … }`. The container reads `config/` live, so no restart is needed. To try AI for one run only, call WF-02 with `ai_override: {"enabled": true}` instead.
+6. Tell me "Gemini credential created". I'll run the live tests without ever seeing the key.
+
+How WF-02 calls Gemini: `POST {endpoint_template with settings.ai.model}`, header from the credential, body `contents` + `generationConfig {maxOutputTokens, responseMimeType: application/json}`, timeout `settings.ai.timeout_ms`, 3 tries 5 s apart. The reply is parsed and checked with the same rules as the template strategy (IDs from brand.json, 5-day calendar, carousel/reel/story present, no statistics, clients, testimonials or guarantees). Any failure (no credential, 429 RESOURCE_EXHAUSTED after retries, timeout, invalid JSON, a rule broken) → template strategy, with the reason stored in the run result and the execution log.
 
 ### If Gemini is unavailable
 

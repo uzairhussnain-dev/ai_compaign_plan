@@ -1,0 +1,1442 @@
+{
+  "id": "Wf02Strategist01",
+  "name": "WF-02 | AI Marketing Strategist",
+  "description": "Builds the campaign strategy (positioning, key messages, pillars), 3-4 audience personas and the 5-day content calendar with Gemini or the deterministic template (same validation either way), stores them via WF-00 and marks the campaign strategy_ready.",
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "2b6a4c0a-ccab-4999-a644-a48b762f99fd",
+      "name": "Start Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "campaign_id",
+              "type": "string"
+            },
+            {
+              "name": "table_prefix",
+              "type": "string"
+            },
+            {
+              "name": "ai_override",
+              "type": "any"
+            }
+          ]
+        }
+      },
+      "id": "4fb60801-7bc1-4bcf-a5d5-4d22674f8590",
+      "name": "Receive Strategy Request",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/home/node/.n8n-files/config/{brand,settings}.json",
+        "options": {}
+      },
+      "id": "a0ccc33c-6e76-464a-a122-aa42e5d0898f",
+      "name": "Read Config Files",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        100
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "binaryPropertyName": "data",
+        "destinationKey": "data",
+        "options": {}
+      },
+      "id": "3aa6b435-0df0-4356-af6e-066d75057405",
+      "name": "Parse Config JSON",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/home/node/.n8n-files/config/prompts/strategy.v1.md",
+        "options": {}
+      },
+      "id": "9708e1e4-20d1-4823-a766-3f47ea9cf37b",
+      "name": "Read Strategy Prompt",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        100
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "data",
+        "options": {}
+      },
+      "id": "d8629bd5-4cb9-4153-a4d0-6dfdfff234a3",
+      "name": "Parse Prompt Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-02 | Prepare Strategy Run\n// Resolves the run input { campaign_id?, table_prefix?, ai_override? } against\n// settings.json and checks it before anything is read from storage.\nconst errors = [];\nconst isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);\nconst blank = (v) => v === null || v === undefined || (typeof v === 'string' && v.trim() === '');\nconst docs = $('Parse Config JSON').all().map((i) => (i.json && i.json.data !== undefined ? i.json.data : i.json));\nconst brand = docs.find((x) => isObj(x) && Array.isArray(x.services) && isObj(x.visual));\nconst settings = docs.find((x) => isObj(x) && isObj(x.data) && isObj(x.ai));\nconst prompt = $('Parse Prompt Text').first().json.data;\nif (!brand) errors.push('config/brand.json could not be read');\nif (!settings) errors.push('config/settings.json could not be read');\nif (typeof prompt !== 'string' || !prompt.includes('{{output_shape}}')) errors.push('config/prompts/strategy.v1.md could not be read');\n\nlet run = {};\ntry {\n  if ($('Receive Strategy Request').isExecuted) run = $('Receive Strategy Request').first().json || {};\n} catch (e) {\n  run = {};\n}\nconst prefix = blank(run.table_prefix) ? settings && settings.data.table_prefix : run.table_prefix;\nif (typeof prefix !== 'string' || !/^[a-z][a-z0-9]{0,19}_$/.test(prefix)) errors.push(`table_prefix \"${prefix}\" is invalid`);\nconst campaignId = blank(run.campaign_id) ? null : String(run.campaign_id).trim();\nif (campaignId !== null && !/^CMP-\\d{8}-[0-9a-f]{8}$/.test(campaignId)) errors.push(`campaign_id \"${campaignId}\" is not a valid campaign ID (CMP-YYYYMMDD-xxxxxxxx)`);\n\n// ai_override: { enabled?: boolean, model?: string } on top of settings.ai.\nconst ai = settings ? { ...settings.ai } : {};\nif (!blank(run.ai_override)) {\n  if (!isObj(run.ai_override)) errors.push('ai_override must be an object like {\"enabled\": false}');\n  else {\n    const o = run.ai_override;\n    for (const k of Object.keys(o)) if (!['enabled', 'model'].includes(k)) errors.push(`ai_override.${k} is not supported (use enabled, model)`);\n    if (o.enabled !== undefined && typeof o.enabled !== 'boolean') errors.push('ai_override.enabled must be true or false');\n    if (o.model !== undefined && (typeof o.model !== 'string' || !/^[a-z0-9][a-z0-9.\\-]{2,60}$/.test(o.model))) errors.push('ai_override.model must be a model name like gemini-3.8-flash');\n    if (typeof o.enabled === 'boolean') ai.enabled = o.enabled;\n    if (typeof o.model === 'string') ai.model = o.model;\n  }\n}\n\nreturn [\n  {\n    json: {\n      valid: errors.length === 0,\n      errors,\n      table_prefix: prefix,\n      campaign_id: campaignId,\n      // Without a campaign_id (manual run) the newest \"initialized\" campaign is used.\n      campaign_filter: campaignId ? { campaign_id: campaignId } : { status: 'initialized' },\n      ai: { enabled: ai.enabled === true, model: ai.model, endpoint_template: ai.endpoint_template, max_output_tokens: ai.max_output_tokens, timeout_ms: ai.timeout_ms, prompt_version: ai.prompt_version, overridden: !blank(run.ai_override) },\n    },\n  },\n];\n"
+      },
+      "id": "77854118-5c3c-462d-ae54-ade4512c6a37",
+      "name": "Prepare Strategy Run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "is-request-valid-",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "4a4ec91e-dda2-4ff8-a4ef-52018e207660",
+      "name": "Is Request Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ ($json.table_prefix === 'test_' ? '[table_prefix:test_] ' : '') + 'WF-02 rejected the request: ' + $json.errors.join('; ') }}"
+      },
+      "id": "05ba24d6-bb26-4c02-aa2a-71258834c04b",
+      "name": "Reject Invalid Request",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "campaigns",
+            "payload": "={{ null }}",
+            "filter": "={{ $('Prepare Strategy Run').first().json.campaign_filter }}",
+            "options": "={{ { table_prefix: $('Prepare Strategy Run').first().json.table_prefix, limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "399f2627-dbf1-42f3-a3e8-8403b30ffe64",
+      "name": "Find Campaign",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-02 | Check Campaign\n// Picks the campaign (by id, or the newest \"initialized\" one) and checks it can get a strategy.\nconst run = $('Prepare Strategy Run').first().json;\nconst res = $input.first().json;\nconst errors = [];\nconst rows = Array.isArray(res.rows) ? res.rows : [];\nlet campaign = null;\nif (run.campaign_id) campaign = rows.find((r) => r.campaign_id === run.campaign_id) || null;\nelse campaign = rows.filter((r) => r.status === 'initialized').sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] || null;\nif (!campaign) {\n  errors.push(run.campaign_id ? `campaign ${run.campaign_id} was not found in ${run.table_prefix}campaigns; run WF-01 first` : `no campaign with status \"initialized\" in ${run.table_prefix}campaigns; run WF-01 first`);\n} else {\n  if (['cancelled', 'completed'].includes(campaign.status)) errors.push(`campaign ${campaign.campaign_id} is ${campaign.status}; no strategy is generated`);\n  if (!Number.isInteger(campaign.duration_days) || campaign.duration_days < 1) errors.push(`campaign ${campaign.campaign_id} has no valid duration_days`);\n  if (!campaign.start_date) errors.push(`campaign ${campaign.campaign_id} has no start_date`);\n}\nreturn [{ json: { ready: errors.length === 0, errors, table_prefix: run.table_prefix, campaign } }];\n"
+      },
+      "id": "fa3da378-f82e-4534-afda-5d501c8eeb78",
+      "name": "Check Campaign",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "is-campaign-ready-",
+              "leftValue": "={{ $json.ready }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "71542c83-6952-4859-adeb-4319cc025391",
+      "name": "Is Campaign Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2160,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ ($json.table_prefix === 'test_' ? '[table_prefix:test_] ' : '') + 'WF-02 cannot plan this campaign: ' + $json.errors.join('; ') }}"
+      },
+      "id": "91ea2371-4328-4b53-ab8d-3738dff9aec3",
+      "name": "Reject Campaign",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "exists",
+            "table": "content_calendar",
+            "payload": "={{ null }}",
+            "filter": "={{ { campaign_id: $('Check Campaign').first().json.campaign.campaign_id } }}",
+            "options": "={{ { table_prefix: $('Prepare Strategy Run').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "0e702784-0543-4eab-aa63-2400dfe25fd3",
+      "name": "Check Existing Calendar",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2400,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "calendar-already-exists-",
+              "leftValue": "={{ $json.exists === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "fa0f0b19-cd1c-4879-ac32-e6aa4955f0d7",
+      "name": "Calendar Already Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2640,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "log",
+            "table": "={{ null }}",
+            "payload": "={{ { workflow: $workflow.name, execution_id: String($execution.id), level: 'info', event: 'strategy_exists', entity_id: $('Check Campaign').first().json.campaign.campaign_id, message: 'A content calendar already exists; nothing was written' } }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: $('Prepare Strategy Run').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "3ece0221-19cc-45c6-a686-f2b9fc08442c",
+      "name": "Log Strategy Exists",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2880,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-02 | Build Strategy Request\n// Fills config/prompts/strategy.v1.md and builds the Gemini generateContent body.\n// The API key is never here: the HTTP node uses the n8n credential \"Gemini API Key\".\nconst run = $('Prepare Strategy Run').first().json;\nconst campaign = $('Check Campaign').first().json.campaign;\nconst docs = $('Parse Config JSON').all().map((i) => (i.json && i.json.data !== undefined ? i.json.data : i.json));\nconst brand = docs.find((x) => x && Array.isArray(x.services) && x.visual);\nconst promptFile = $('Parse Prompt Text').first().json.data;\nconst body = promptFile.split(/^---$/m).slice(1).join('---').trim();\nconst brandForPrompt = {\n  brand_name: brand.brand_name,\n  niche: brand.niche,\n  description: brand.description,\n  services: brand.services,\n  audience_segments: brand.audience_segments,\n  voice: brand.voice,\n};\nconst campaignForPrompt = {\n  campaign_name: campaign.campaign_name,\n  country: campaign.country,\n  objective: campaign.objective,\n  duration_days: campaign.duration_days,\n  start_date: String(campaign.start_date).slice(0, 10),\n  target_audience: campaign.target_audience,\n};\nconst outputShape = {\n  positioning_statement: 'string',\n  key_messages: ['3-5 strings'],\n  content_pillars: [{ name: 'string', purpose: 'string' }],\n  personas: [{ name: 'string', segment_id: 'seg_…', description: 'string', pain_points: ['2-6 strings'], goals: ['1-5 strings'], objections: ['strings'], relevant_services: ['svc_…'] }],\n  calendar: [{ day: 1, items: [{ format: 'feed_post|carousel|story|reel', pillar: 'a content_pillars name', service_id: 'svc_…', persona_ref: 1, topic: 'string', goal: 'awareness|engagement|profile_visits|follows', time: 'HH:MM' }] }],\n};\nconst fill = {\n  brand: JSON.stringify(brandForPrompt, null, 2),\n  campaign: JSON.stringify(campaignForPrompt, null, 2),\n  duration_days: String(campaign.duration_days),\n  segment_ids: brand.audience_segments.map((s) => s.id).join(', '),\n  service_ids: brand.services.map((s) => s.id).join(', '),\n  output_shape: JSON.stringify(outputShape, null, 2),\n};\nconst prompt = body.replace(/\\{\\{(\\w+)\\}\\}/g, (m, k) => (k in fill ? fill[k] : m));\nconst unresolved = prompt.match(/\\{\\{\\w+\\}\\}/g);\nif (unresolved) throw new Error(`strategy prompt has unknown placeholders: ${unresolved.join(', ')}`);\nreturn [\n  {\n    json: {\n      use_ai: run.ai.enabled,\n      model: run.ai.model,\n      url: run.ai.endpoint_template.replace('{model}', encodeURIComponent(run.ai.model)),\n      timeout_ms: run.ai.timeout_ms,\n      gemini_request: {\n        contents: [{ role: 'user', parts: [{ text: prompt }] }],\n        generationConfig: { maxOutputTokens: run.ai.max_output_tokens, responseMimeType: 'application/json' },\n      },\n    },\n  },\n];\n"
+      },
+      "id": "d492bc81-9273-4513-a2e7-961c5b36bdea",
+      "name": "Build Strategy Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "use-gemini-",
+              "leftValue": "={{ $json.use_ai === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "8ad3369d-e6dc-4de4-ae7e-cb36620d142a",
+      "name": "Use Gemini?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.gemini_request) }}",
+        "options": {
+          "timeout": "={{ $json.timeout_ms }}"
+        }
+      },
+      "id": "de9c0c58-d053-4a7c-a746-08480ae689f7",
+      "name": "Call Gemini API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3360,
+        -150
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-02 | Parse AI Strategy\n// Reads Gemini's reply, parses the JSON, and applies the same rules as the template\n// strategy. Invalid output never reaches storage: { ok:false, reason } -> template fallback.\n// Strategy rules shared by WF-02 (AI output and template output are checked the same way).\n// contentIssues: honest-marketing checks (no invented statistics, clients, testimonials,\n// guarantees or awards). validateStrategy: shape + IDs from brand.json + calendar rules.\nconst STRATEGY_FORMATS = ['feed_post', 'carousel', 'story', 'reel'];\nconst STRATEGY_GOALS = ['awareness', 'engagement', 'profile_visits', 'follows'];\nconst BANNED_CLAIMS = [\n  [/\\d+(\\.\\d+)?\\s*%/, 'a percentage (statistics are not allowed)'],\n  [/\\b\\d+(\\.\\d+)?\\s*x\\b/i, 'a multiplier like \"10x\"'],\n  [/\\bguarantee(d|s)?\\b/i, 'a guarantee'],\n  [/\\btestimonials?\\b/i, 'a testimonial'],\n  [/\\bcase stud(y|ies)\\b/i, 'a case study'],\n  [/\\b(our|happy|satisfied) (clients|customers)\\b/i, 'a claim about clients'],\n  [/\\b(clients|customers) (say|said|love|trust)\\b/i, 'a claim about clients'],\n  [/\\bproven\\b/i, 'an unproven claim (\"proven\")'],\n  [/\\b(increase|boost|double|triple)\\w* (your )?(sales|revenue|profits?)\\b/i, 'a sales/revenue promise'],\n  [/\\bsave (up to )?(rs\\.?|pkr)?\\s*\\d/i, 'a specific savings figure'],\n  [/\\b(award|certified|certification|#1|number one)\\b/i, 'an award or certification claim'],\n  [/\\b\\d+\\+? years of experience\\b/i, 'a years-of-experience claim'],\n];\n\nfunction contentIssues(text, where) {\n  const out = [];\n  for (const [re, label] of BANNED_CLAIMS) if (re.test(String(text))) out.push(`${where}: contains ${label}`);\n  return out;\n}\n\nfunction validateStrategy(s, brand, durationDays) {\n  const errors = [];\n  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);\n  const str = (v, min, max) => typeof v === 'string' && v.trim().length >= min && v.trim().length <= max;\n  const strArray = (v, min, max) => Array.isArray(v) && v.length >= min && v.length <= max && v.every((x) => str(x, 2, 300));\n  const serviceIds = new Set(brand.services.map((x) => x.id));\n  const segmentIds = new Set(brand.audience_segments.map((x) => x.id));\n  if (!isObj(s)) return ['strategy is not an object'];\n\n  if (!str(s.positioning_statement, 20, 400)) errors.push('positioning_statement must be 20-400 characters');\n  else errors.push(...contentIssues(s.positioning_statement, 'positioning_statement'));\n  if (!strArray(s.key_messages, 3, 5)) errors.push('key_messages must be 3-5 short texts');\n  else s.key_messages.forEach((m, i) => errors.push(...contentIssues(m, `key_messages[${i}]`)));\n\n  const pillars = Array.isArray(s.content_pillars) ? s.content_pillars : [];\n  if (pillars.length < 3 || pillars.length > 5) errors.push('content_pillars must have 3-5 entries');\n  pillars.forEach((p, i) => {\n    if (!isObj(p) || !str(p.name, 2, 40) || !str(p.purpose, 5, 200)) errors.push(`content_pillars[${i}] needs name (2-40) and purpose (5-200)`);\n    else errors.push(...contentIssues(`${p.name} ${p.purpose}`, `content_pillars[${i}]`));\n  });\n  const pillarNames = new Set(pillars.filter(isObj).map((p) => p.name));\n  if (pillarNames.size !== pillars.length) errors.push('content_pillars names must be unique');\n\n  const personas = Array.isArray(s.personas) ? s.personas : [];\n  if (personas.length < 3 || personas.length > 4) errors.push('personas must have 3-4 entries');\n  personas.forEach((p, i) => {\n    const w = `personas[${i}]`;\n    if (!isObj(p)) return errors.push(`${w} is not an object`);\n    if (!str(p.name, 3, 60)) errors.push(`${w}.name must be 3-60 characters`);\n    if (!segmentIds.has(p.segment_id)) errors.push(`${w}.segment_id \"${p.segment_id}\" is not in brand.json`);\n    if (!str(p.description, 10, 300)) errors.push(`${w}.description must be 10-300 characters`);\n    if (!strArray(p.pain_points, 2, 6)) errors.push(`${w}.pain_points must have 2-6 items`);\n    if (!strArray(p.goals, 1, 5)) errors.push(`${w}.goals must have 1-5 items`);\n    if (p.objections !== undefined && p.objections !== null && !strArray(p.objections, 0, 6)) errors.push(`${w}.objections must be a list of texts`);\n    if (!Array.isArray(p.relevant_services) || p.relevant_services.length < 1 || !p.relevant_services.every((x) => serviceIds.has(x))) {\n      errors.push(`${w}.relevant_services must list service IDs from brand.json`);\n    }\n    errors.push(...contentIssues([p.name, p.description, ...(p.pain_points || []), ...(p.goals || []), ...(p.objections || [])].join(' | '), w));\n  });\n\n  const days = Array.isArray(s.calendar) ? s.calendar : [];\n  const dayNumbers = days.map((d) => (isObj(d) ? d.day : null));\n  const expectedDays = Array.from({ length: durationDays }, (_, i) => i + 1);\n  if (JSON.stringify([...dayNumbers].sort((a, b) => a - b)) !== JSON.stringify(expectedDays)) errors.push(`calendar must have exactly days ${expectedDays.join(', ')}`);\n  const formats = new Set();\n  days.forEach((d) => {\n    if (!isObj(d)) return;\n    const items = Array.isArray(d.items) ? d.items : [];\n    if (items.length < 1 || items.length > 3) errors.push(`calendar day ${d.day} must have 1-3 items`);\n    const times = new Set();\n    items.forEach((it, j) => {\n      const w = `calendar day ${d.day} item ${j + 1}`;\n      if (!isObj(it)) return errors.push(`${w} is not an object`);\n      if (!STRATEGY_FORMATS.includes(it.format)) errors.push(`${w}: format must be one of ${STRATEGY_FORMATS.join(', ')}`);\n      else formats.add(it.format);\n      if (!pillarNames.has(it.pillar)) errors.push(`${w}: pillar \"${it.pillar}\" is not one of the content pillars`);\n      if (!serviceIds.has(it.service_id)) errors.push(`${w}: service_id \"${it.service_id}\" is not in brand.json`);\n      if (it.persona_ref !== null && it.persona_ref !== undefined && !(Number.isInteger(it.persona_ref) && it.persona_ref >= 1 && it.persona_ref <= personas.length)) {\n        errors.push(`${w}: persona_ref must be 1-${personas.length} or null`);\n      }\n      if (!str(it.topic, 5, 160)) errors.push(`${w}: topic must be 5-160 characters`);\n      else errors.push(...contentIssues(it.topic, w));\n      if (!STRATEGY_GOALS.includes(it.goal)) errors.push(`${w}: goal must be one of ${STRATEGY_GOALS.join(', ')}`);\n      if (typeof it.time !== 'string' || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(it.time)) errors.push(`${w}: time must be HH:MM (24h, Asia/Karachi)`);\n      else if (times.has(it.time)) errors.push(`${w}: two items on day ${d.day} share the time ${it.time}`);\n      else times.add(it.time);\n    });\n  });\n  for (const f of ['carousel', 'reel', 'story']) if (!formats.has(f)) errors.push(`calendar needs at least one ${f}`);\n  return errors;\n}\nconst campaign = $('Check Campaign').first().json.campaign;\nconst docs = $('Parse Config JSON').all().map((i) => (i.json && i.json.data !== undefined ? i.json.data : i.json));\nconst brand = docs.find((x) => x && Array.isArray(x.services) && x.visual);\nconst req = $('Build Strategy Request').first().json;\nconst res = $input.first().json || {};\nfunction parseModelJson(text) {\n  const cleaned = String(text || '').trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '');\n  try {\n    return { ok: true, value: JSON.parse(cleaned) };\n  } catch (e) {\n    return { ok: false, error: e.message };\n  }\n}\nconst candidate = Array.isArray(res.candidates) ? res.candidates[0] : null;\nconst text = candidate && candidate.content && Array.isArray(candidate.content.parts) ? candidate.content.parts.map((p) => p.text || '').join('') : '';\nif (!text) {\n  const why = candidate && candidate.finishReason ? `finishReason ${candidate.finishReason}` : res.promptFeedback ? `blocked: ${JSON.stringify(res.promptFeedback).slice(0, 200)}` : 'empty reply';\n  return [{ json: { ok: false, reason: `Gemini returned no text (${why})` } }];\n}\nconst parsed = parseModelJson(text);\nif (!parsed.ok) return [{ json: { ok: false, reason: `Gemini reply is not valid JSON: ${parsed.error}` } }];\nconst problems = validateStrategy(parsed.value, brand, campaign.duration_days);\nif (problems.length) return [{ json: { ok: false, reason: `Gemini strategy failed validation: ${problems.slice(0, 8).join('; ')}${problems.length > 8 ? ` (+${problems.length - 8} more)` : ''}` } }];\nreturn [{ json: { ok: true, source: 'ai_generated', model: req.model, strategy: parsed.value, fallback_reason: null } }];\n"
+      },
+      "id": "0631c5ab-d103-43e2-a6c2-c9b58ee2f7f0",
+      "name": "Parse AI Strategy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3600,
+        -250
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "ai-strategy-valid-",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "a85ce303-e96e-4f89-ace3-928f9bc70951",
+      "name": "AI Strategy Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3840,
+        -250
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-02 | Build Template Strategy\n// Deterministic strategy from brand.json services and segments: used when AI is off,\n// when the Gemini call fails, or when its output fails validation. No API, no secrets.\n// Examples are hypothetical; no statistics, clients, testimonials or guarantees.\nconst input = $input.first().json || {};\nlet reason = 'ai_disabled';\nif (input.ok === false) reason = `ai_output_invalid: ${input.reason}`;\nelse if (input.error) reason = `ai_call_failed: ${typeof input.error === 'string' ? input.error : input.error.message || JSON.stringify(input.error)}`;\nelse if (input.use_ai === true) reason = 'ai_call_failed: no response';\n\nconst strategy = {\n  positioning_statement:\n    'Simple, practical explanations of how AI chatbots, WhatsApp Business automation, lead management and n8n workflows can take repetitive work off small businesses and startups in Pakistan.',\n  key_messages: [\n    'Automation handles the repetitive questions and tasks, so owners can focus on customers and growth.',\n    'You can start small: one WhatsApp reply, one lead list, one connected tool.',\n    'Every business is different; the right automation depends on how your business already works.',\n    'We explain each tool in plain language before you decide anything.',\n  ],\n  content_pillars: [\n    { name: 'Education', purpose: 'Explain what each automation is and what it can and cannot do, in plain language.' },\n    { name: 'Practical Tips', purpose: 'Small, concrete steps a business owner can try this week.' },\n    { name: 'Use Cases', purpose: 'Clearly hypothetical examples of how a Pakistani shop, clinic or academy could use automation.' },\n    { name: 'Myths and FAQ', purpose: 'Answer common doubts honestly, including limits and when automation is not a good fit.' },\n  ],\n  personas: [\n    {\n      name: 'Busy shop owner',\n      segment_id: 'seg_small_business',\n      description: 'Runs a small clothing or electronics shop and answers customer questions on WhatsApp throughout the day.',\n      pain_points: ['Answering the same price and stock questions again and again', 'Missing messages while serving customers in the shop'],\n      goals: ['Reply to customers faster', 'Spend less time on the phone'],\n      objections: ['Worried replies will feel robotic', 'Unsure whether it is affordable'],\n      relevant_services: ['svc_whatsapp', 'svc_ai_chatbot'],\n    },\n    {\n      name: 'Early-stage startup founder',\n      segment_id: 'seg_startup',\n      description: 'Leads a small team and handles sales, support and operations alongside building the product.',\n      pain_points: ['Leads from different channels end up in different places', 'Manual copy-paste between tools takes hours each week'],\n      goals: ['Keep every lead in one list with follow-ups', 'Connect existing tools without hiring a developer'],\n      objections: ['Not sure which tasks are worth automating first'],\n      relevant_services: ['svc_lead_mgmt', 'svc_n8n_workflows'],\n    },\n    {\n      name: 'Online store owner',\n      segment_id: 'seg_ecommerce',\n      description: 'Sells through Instagram and a small website, and confirms orders and deliveries by WhatsApp.',\n      pain_points: ['Order and delivery updates are sent by hand', 'Interested buyers are forgotten when it gets busy'],\n      goals: ['Send order updates automatically', 'Follow up with interested buyers on time'],\n      objections: ['Concerned about losing the personal touch with buyers'],\n      relevant_services: ['svc_whatsapp', 'svc_lead_mgmt'],\n    },\n    {\n      name: 'Academy administrator',\n      segment_id: 'seg_education',\n      description: 'Manages admissions and parent queries for a tuition academy or training institute.',\n      pain_points: ['Parents ask the same fee and timing questions every day', 'Admission enquiries are tracked on paper or in chats'],\n      goals: ['Answer common questions any time of day', 'Keep track of every admission enquiry'],\n      objections: ['Staff may not be comfortable with new tools'],\n      relevant_services: ['svc_ai_chatbot', 'svc_n8n_workflows'],\n    },\n  ],\n  calendar: [\n    { day: 1, items: [\n      { format: 'carousel', pillar: 'Education', service_id: 'svc_ai_chatbot', persona_ref: 1, topic: 'What an AI chatbot can and cannot do for a small business', goal: 'awareness', time: '19:00' },\n      { format: 'story', pillar: 'Education', service_id: 'svc_ai_chatbot', persona_ref: 1, topic: 'Quick poll: which customer question do you answer most often?', goal: 'engagement', time: '13:00' },\n    ] },\n    { day: 2, items: [\n      { format: 'reel', pillar: 'Practical Tips', service_id: 'svc_whatsapp', persona_ref: 3, topic: 'Three WhatsApp Business replies you could automate this week', goal: 'engagement', time: '20:00' },\n      { format: 'story', pillar: 'Myths and FAQ', service_id: 'svc_whatsapp', persona_ref: 3, topic: 'Quick replies vs. automation on WhatsApp: what is the difference?', goal: 'awareness', time: '13:00' },\n    ] },\n    { day: 3, items: [\n      { format: 'carousel', pillar: 'Use Cases', service_id: 'svc_lead_mgmt', persona_ref: 2, topic: 'Where leads get lost: from Instagram DMs to one simple follow-up list (example)', goal: 'awareness', time: '19:00' },\n      { format: 'story', pillar: 'Practical Tips', service_id: 'svc_lead_mgmt', persona_ref: 2, topic: 'Question box: which task would you automate first?', goal: 'engagement', time: '13:00' },\n    ] },\n    { day: 4, items: [\n      { format: 'feed_post', pillar: 'Education', service_id: 'svc_n8n_workflows', persona_ref: 4, topic: 'Workflow automation explained: connecting the tools you already use', goal: 'profile_visits', time: '19:00' },\n      { format: 'story', pillar: 'Use Cases', service_id: 'svc_n8n_workflows', persona_ref: 4, topic: 'Example: an admission enquiry that lands in a sheet and sends a reminder', goal: 'engagement', time: '13:00' },\n    ] },\n    { day: 5, items: [\n      { format: 'reel', pillar: 'Myths and FAQ', service_id: 'svc_ai_chatbot', persona_ref: null, topic: 'Is automation only for big companies? An honest answer for small businesses', goal: 'follows', time: '20:00' },\n      { format: 'story', pillar: 'Education', service_id: 'svc_whatsapp', persona_ref: null, topic: 'Recap of the week: four automations explained, follow for more practical tips', goal: 'follows', time: '13:00' },\n    ] },\n  ],\n};\nreturn [{ json: { ok: true, source: 'template_fallback', model: null, strategy, fallback_reason: reason } }];\n"
+      },
+      "id": "8e34d938-a551-439d-a9b9-f16489b65a8a",
+      "name": "Build Template Strategy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3840,
+        50
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-02 | Normalize Strategy\n// Turns the strategy (AI or template) into audience_personas, content_calendar and\n// strategy settings rows with deterministic IDs. Optional values stay null.\n// Strategy rules shared by WF-02 (AI output and template output are checked the same way).\n// contentIssues: honest-marketing checks (no invented statistics, clients, testimonials,\n// guarantees or awards). validateStrategy: shape + IDs from brand.json + calendar rules.\nconst STRATEGY_FORMATS = ['feed_post', 'carousel', 'story', 'reel'];\nconst STRATEGY_GOALS = ['awareness', 'engagement', 'profile_visits', 'follows'];\nconst BANNED_CLAIMS = [\n  [/\\d+(\\.\\d+)?\\s*%/, 'a percentage (statistics are not allowed)'],\n  [/\\b\\d+(\\.\\d+)?\\s*x\\b/i, 'a multiplier like \"10x\"'],\n  [/\\bguarantee(d|s)?\\b/i, 'a guarantee'],\n  [/\\btestimonials?\\b/i, 'a testimonial'],\n  [/\\bcase stud(y|ies)\\b/i, 'a case study'],\n  [/\\b(our|happy|satisfied) (clients|customers)\\b/i, 'a claim about clients'],\n  [/\\b(clients|customers) (say|said|love|trust)\\b/i, 'a claim about clients'],\n  [/\\bproven\\b/i, 'an unproven claim (\"proven\")'],\n  [/\\b(increase|boost|double|triple)\\w* (your )?(sales|revenue|profits?)\\b/i, 'a sales/revenue promise'],\n  [/\\bsave (up to )?(rs\\.?|pkr)?\\s*\\d/i, 'a specific savings figure'],\n  [/\\b(award|certified|certification|#1|number one)\\b/i, 'an award or certification claim'],\n  [/\\b\\d+\\+? years of experience\\b/i, 'a years-of-experience claim'],\n];\n\nfunction contentIssues(text, where) {\n  const out = [];\n  for (const [re, label] of BANNED_CLAIMS) if (re.test(String(text))) out.push(`${where}: contains ${label}`);\n  return out;\n}\n\nfunction validateStrategy(s, brand, durationDays) {\n  const errors = [];\n  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);\n  const str = (v, min, max) => typeof v === 'string' && v.trim().length >= min && v.trim().length <= max;\n  const strArray = (v, min, max) => Array.isArray(v) && v.length >= min && v.length <= max && v.every((x) => str(x, 2, 300));\n  const serviceIds = new Set(brand.services.map((x) => x.id));\n  const segmentIds = new Set(brand.audience_segments.map((x) => x.id));\n  if (!isObj(s)) return ['strategy is not an object'];\n\n  if (!str(s.positioning_statement, 20, 400)) errors.push('positioning_statement must be 20-400 characters');\n  else errors.push(...contentIssues(s.positioning_statement, 'positioning_statement'));\n  if (!strArray(s.key_messages, 3, 5)) errors.push('key_messages must be 3-5 short texts');\n  else s.key_messages.forEach((m, i) => errors.push(...contentIssues(m, `key_messages[${i}]`)));\n\n  const pillars = Array.isArray(s.content_pillars) ? s.content_pillars : [];\n  if (pillars.length < 3 || pillars.length > 5) errors.push('content_pillars must have 3-5 entries');\n  pillars.forEach((p, i) => {\n    if (!isObj(p) || !str(p.name, 2, 40) || !str(p.purpose, 5, 200)) errors.push(`content_pillars[${i}] needs name (2-40) and purpose (5-200)`);\n    else errors.push(...contentIssues(`${p.name} ${p.purpose}`, `content_pillars[${i}]`));\n  });\n  const pillarNames = new Set(pillars.filter(isObj).map((p) => p.name));\n  if (pillarNames.size !== pillars.length) errors.push('content_pillars names must be unique');\n\n  const personas = Array.isArray(s.personas) ? s.personas : [];\n  if (personas.length < 3 || personas.length > 4) errors.push('personas must have 3-4 entries');\n  personas.forEach((p, i) => {\n    const w = `personas[${i}]`;\n    if (!isObj(p)) return errors.push(`${w} is not an object`);\n    if (!str(p.name, 3, 60)) errors.push(`${w}.name must be 3-60 characters`);\n    if (!segmentIds.has(p.segment_id)) errors.push(`${w}.segment_id \"${p.segment_id}\" is not in brand.json`);\n    if (!str(p.description, 10, 300)) errors.push(`${w}.description must be 10-300 characters`);\n    if (!strArray(p.pain_points, 2, 6)) errors.push(`${w}.pain_points must have 2-6 items`);\n    if (!strArray(p.goals, 1, 5)) errors.push(`${w}.goals must have 1-5 items`);\n    if (p.objections !== undefined && p.objections !== null && !strArray(p.objections, 0, 6)) errors.push(`${w}.objections must be a list of texts`);\n    if (!Array.isArray(p.relevant_services) || p.relevant_services.length < 1 || !p.relevant_services.every((x) => serviceIds.has(x))) {\n      errors.push(`${w}.relevant_services must list service IDs from brand.json`);\n    }\n    errors.push(...contentIssues([p.name, p.description, ...(p.pain_points || []), ...(p.goals || []), ...(p.objections || [])].join(' | '), w));\n  });\n\n  const days = Array.isArray(s.calendar) ? s.calendar : [];\n  const dayNumbers = days.map((d) => (isObj(d) ? d.day : null));\n  const expectedDays = Array.from({ length: durationDays }, (_, i) => i + 1);\n  if (JSON.stringify([...dayNumbers].sort((a, b) => a - b)) !== JSON.stringify(expectedDays)) errors.push(`calendar must have exactly days ${expectedDays.join(', ')}`);\n  const formats = new Set();\n  days.forEach((d) => {\n    if (!isObj(d)) return;\n    const items = Array.isArray(d.items) ? d.items : [];\n    if (items.length < 1 || items.length > 3) errors.push(`calendar day ${d.day} must have 1-3 items`);\n    const times = new Set();\n    items.forEach((it, j) => {\n      const w = `calendar day ${d.day} item ${j + 1}`;\n      if (!isObj(it)) return errors.push(`${w} is not an object`);\n      if (!STRATEGY_FORMATS.includes(it.format)) errors.push(`${w}: format must be one of ${STRATEGY_FORMATS.join(', ')}`);\n      else formats.add(it.format);\n      if (!pillarNames.has(it.pillar)) errors.push(`${w}: pillar \"${it.pillar}\" is not one of the content pillars`);\n      if (!serviceIds.has(it.service_id)) errors.push(`${w}: service_id \"${it.service_id}\" is not in brand.json`);\n      if (it.persona_ref !== null && it.persona_ref !== undefined && !(Number.isInteger(it.persona_ref) && it.persona_ref >= 1 && it.persona_ref <= personas.length)) {\n        errors.push(`${w}: persona_ref must be 1-${personas.length} or null`);\n      }\n      if (!str(it.topic, 5, 160)) errors.push(`${w}: topic must be 5-160 characters`);\n      else errors.push(...contentIssues(it.topic, w));\n      if (!STRATEGY_GOALS.includes(it.goal)) errors.push(`${w}: goal must be one of ${STRATEGY_GOALS.join(', ')}`);\n      if (typeof it.time !== 'string' || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(it.time)) errors.push(`${w}: time must be HH:MM (24h, Asia/Karachi)`);\n      else if (times.has(it.time)) errors.push(`${w}: two items on day ${d.day} share the time ${it.time}`);\n      else times.add(it.time);\n    });\n  });\n  for (const f of ['carousel', 'reel', 'story']) if (!formats.has(f)) errors.push(`calendar needs at least one ${f}`);\n  return errors;\n}\nconst plan = $input.first().json;\nconst campaign = $('Check Campaign').first().json.campaign;\nconst docs = $('Parse Config JSON').all().map((i) => (i.json && i.json.data !== undefined ? i.json.data : i.json));\nconst brand = docs.find((x) => x && Array.isArray(x.services) && x.visual);\nconst problems = validateStrategy(plan.strategy, brand, campaign.duration_days);\nif (problems.length) throw new Error(`WF-02 ${plan.source} strategy is invalid: ${problems.join('; ')}`);\n\nconst now = new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace('Z', '+05:00');\nconst cid = campaign.campaign_id;\nconst start = String(campaign.start_date).slice(0, 10);\nconst addDays = (ymd, n) => {\n  const d = new Date(`${ymd}T00:00:00Z`);\n  d.setUTCDate(d.getUTCDate() + n);\n  return d.toISOString().slice(0, 10);\n};\nconst pad = (n) => String(n).padStart(2, '0');\nconst s = plan.strategy;\n\nconst personaRows = s.personas.map((p, i) => ({\n  persona_id: `PER-${cid}-${pad(i + 1)}`,\n  campaign_id: cid,\n  persona_name: p.name.trim(),\n  segment_id: p.segment_id,\n  description: p.description.trim(),\n  pain_points: JSON.stringify(p.pain_points),\n  goals: JSON.stringify(p.goals),\n  objections: Array.isArray(p.objections) && p.objections.length ? JSON.stringify(p.objections) : null,\n  relevant_services: JSON.stringify(p.relevant_services),\n  source: plan.source,\n  model: plan.source === 'ai_generated' ? plan.model : null,\n  created_at: now,\n}));\n\nconst calendarRows = [];\nfor (const day of [...s.calendar].sort((a, b) => a.day - b.day)) {\n  [...day.items]\n    .sort((a, b) => a.time.localeCompare(b.time))\n    .forEach((it, j) => {\n      calendarRows.push({\n        calendar_id: `CAL-${cid}-D${day.day}-${pad(j + 1)}`,\n        campaign_id: cid,\n        day_number: day.day,\n        scheduled_date: addDays(start, day.day - 1),\n        scheduled_time: it.time,\n        format: it.format,\n        content_pillar: it.pillar,\n        service_id: it.service_id,\n        persona_id: it.persona_ref ? personaRows[it.persona_ref - 1].persona_id : null,\n        topic: it.topic.trim(),\n        goal: it.goal,\n        status: 'planned',\n        created_at: now,\n      });\n    });\n}\n\nconst key = (k) => `strategy.${cid}.${k}`;\nconst setting = (k, v, type) => ({ setting_key: key(k), setting_value: type === 'json' ? JSON.stringify(v) : String(v), value_type: type, source: 'workflow_generated', updated_at: now });\nconst strategyRows = [\n  setting('positioning_statement', s.positioning_statement, 'string'),\n  setting('key_messages', s.key_messages, 'json'),\n  setting('content_pillars', s.content_pillars, 'json'),\n  setting('source', plan.source, 'string'),\n];\nif (plan.model) strategyRows.push(setting('model', plan.model, 'string'));\n\nreturn [\n  {\n    json: {\n      source: plan.source,\n      model: plan.model || null,\n      fallback_reason: plan.fallback_reason || null,\n      persona_rows: personaRows,\n      calendar_rows: calendarRows,\n      strategy_rows: strategyRows,\n      new_campaign_status: campaign.status === 'initialized' ? 'strategy_ready' : campaign.status,\n      strategy: { positioning_statement: s.positioning_statement, key_messages: s.key_messages, content_pillars: s.content_pillars },\n    },\n  },\n];\n"
+      },
+      "id": "5bc0ca6b-e5db-4f6d-a284-31efaad73095",
+      "name": "Normalize Strategy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4080,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "upsert",
+            "table": "audience_personas",
+            "payload": "={{ $('Normalize Strategy').first().json.persona_rows }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: $('Prepare Strategy Run').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "6c54a5de-83ad-4ca0-a293-d51da416a057",
+      "name": "Upsert Personas",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        4320,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "upsert",
+            "table": "content_calendar",
+            "payload": "={{ $('Normalize Strategy').first().json.calendar_rows }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: $('Prepare Strategy Run').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "1742c55d-77d7-49cd-ab55-fbf16af73f9e",
+      "name": "Upsert Calendar",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        4560,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "upsert",
+            "table": "brand_settings",
+            "payload": "={{ $('Normalize Strategy').first().json.strategy_rows }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: $('Prepare Strategy Run').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "2c8cd2f1-37ab-43b3-a6c7-acbe1f1a304f",
+      "name": "Save Strategy Settings",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        4800,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "update",
+            "table": "campaigns",
+            "payload": "={{ { status: $('Normalize Strategy').first().json.new_campaign_status, updated_at: new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace('Z', '+05:00') } }}",
+            "filter": "={{ { campaign_id: $('Check Campaign').first().json.campaign.campaign_id } }}",
+            "options": "={{ { table_prefix: $('Prepare Strategy Run').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "876b3918-0c14-4f6f-abf0-842d684b1c6d",
+      "name": "Mark Strategy Ready",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        5040,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "log",
+            "table": "={{ null }}",
+            "payload": "={{ { workflow: $workflow.name, execution_id: String($execution.id), level: 'info', event: 'strategy_created', entity_id: $('Check Campaign').first().json.campaign.campaign_id, message: 'Strategy (' + $('Normalize Strategy').first().json.source + '): ' + $('Normalize Strategy').first().json.persona_rows.length + ' personas, ' + $('Normalize Strategy').first().json.calendar_rows.length + ' calendar items' + ($('Normalize Strategy').first().json.fallback_reason && $('Normalize Strategy').first().json.fallback_reason !== 'ai_disabled' ? '; fallback: ' + $('Normalize Strategy').first().json.fallback_reason.slice(0, 200) : '') } }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: $('Prepare Strategy Run').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "a624811c-8da5-490e-aae4-d71231a80d00",
+      "name": "Log Strategy Created",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        5280,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-02 | Build Run Result\nconst ran = (name) => {\n  try {\n    return $(name).isExecuted;\n  } catch (e) {\n    return false;\n  }\n};\nconst campaign = $('Check Campaign').first().json.campaign;\nconst run = $('Prepare Strategy Run').first().json;\nif (!ran('Normalize Strategy')) {\n  return [{ json: { ok: true, workflow: $workflow.name, status: 'already_exists', campaign_id: campaign.campaign_id, message: `A content calendar already exists for ${campaign.campaign_id}; nothing was written`, table_prefix: run.table_prefix, ids: { campaign_id: campaign.campaign_id }, counts: { personas: 0, calendar_items: 0 }, warnings: [] } }];\n}\nconst n = $('Normalize Strategy').first().json;\nconst warnings = [];\nif (n.source === 'template_fallback' && run.ai.enabled) warnings.push(`AI was enabled but the template strategy was used (${n.fallback_reason})`);\nreturn [\n  {\n    json: {\n      ok: true,\n      workflow: $workflow.name,\n      status: 'created',\n      campaign_id: campaign.campaign_id,\n      source: n.source,\n      model: n.model,\n      fallback_reason: n.fallback_reason,\n      campaign_status: n.new_campaign_status,\n      personas: $('Upsert Personas').first().json.count,\n      calendar_items: $('Upsert Calendar').first().json.count,\n      formats: [...new Set(n.calendar_rows.map((r) => r.format))].sort(),\n      strategy: n.strategy,\n      table_prefix: run.table_prefix,\n      ids: { campaign_id: campaign.campaign_id, persona_ids: n.persona_rows.map((p) => p.persona_id), calendar_ids: n.calendar_rows.map((c) => c.calendar_id) },\n      counts: { personas: $('Upsert Personas').first().json.count, calendar_items: $('Upsert Calendar').first().json.count, strategy_settings: $('Save Strategy Settings').first().json.count },\n      warnings,\n    },\n  },\n];\n"
+      },
+      "id": "e10b83e4-e07a-4a73-a6fd-6807b10e7cdb",
+      "name": "Build Run Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5520,
+        -100
+      ]
+    }
+  ],
+  "connections": {
+    "Start Manually": {
+      "main": [
+        [
+          {
+            "node": "Read Config Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive Strategy Request": {
+      "main": [
+        [
+          {
+            "node": "Read Config Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Config Files": {
+      "main": [
+        [
+          {
+            "node": "Parse Config JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Config JSON": {
+      "main": [
+        [
+          {
+            "node": "Read Strategy Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Strategy Prompt": {
+      "main": [
+        [
+          {
+            "node": "Parse Prompt Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Prompt Text": {
+      "main": [
+        [
+          {
+            "node": "Prepare Strategy Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Strategy Run": {
+      "main": [
+        [
+          {
+            "node": "Is Request Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Request Valid?": {
+      "main": [
+        [
+          {
+            "node": "Find Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Invalid Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Campaign": {
+      "main": [
+        [
+          {
+            "node": "Check Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Campaign": {
+      "main": [
+        [
+          {
+            "node": "Is Campaign Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Campaign Ready?": {
+      "main": [
+        [
+          {
+            "node": "Check Existing Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Existing Calendar": {
+      "main": [
+        [
+          {
+            "node": "Calendar Already Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calendar Already Exists?": {
+      "main": [
+        [
+          {
+            "node": "Log Strategy Exists",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Strategy Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Strategy Exists": {
+      "main": [
+        [
+          {
+            "node": "Build Run Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Strategy Request": {
+      "main": [
+        [
+          {
+            "node": "Use Gemini?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Gemini?": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini API",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Template Strategy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini API": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Strategy",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Template Strategy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Strategy": {
+      "main": [
+        [
+          {
+            "node": "AI Strategy Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Strategy Valid?": {
+      "main": [
+        [
+          {
+            "node": "Normalize Strategy",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Template Strategy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Template Strategy": {
+      "main": [
+        [
+          {
+            "node": "Normalize Strategy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Strategy": {
+      "main": [
+        [
+          {
+            "node": "Upsert Personas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Personas": {
+      "main": [
+        [
+          {
+            "node": "Upsert Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Calendar": {
+      "main": [
+        [
+          {
+            "node": "Save Strategy Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Strategy Settings": {
+      "main": [
+        [
+          {
+            "node": "Mark Strategy Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Strategy Ready": {
+      "main": [
+        [
+          {
+            "node": "Log Strategy Created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Strategy Created": {
+      "main": [
+        [
+          {
+            "node": "Build Run Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": false,
+    "callerPolicy": "workflowsFromSameOwner",
+    "timezone": "Asia/Karachi",
+    "errorWorkflow": "Wf99ErrorHandler"
+  },
+  "staticData": null,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "generatedBy": "scripts/build-workflows.mjs"
+  },
+  "tags": []
+}

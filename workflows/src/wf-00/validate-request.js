@@ -76,6 +76,9 @@ if (typeof prefix !== 'string' || !/^[a-z][a-z0-9]{0,19}_$/.test(prefix)) {
 if (errors.length) return reject();
 
 // ---------------------------------------------------------------- value rules
+const PKT_MS = 5 * 3600 * 1000;
+// Convention from the data model: date columns named *_date are calendar days, other date columns are timestamps.
+const isDateOnly = (col) => col.type === 'date' && /_date$/.test(col.name);
 function coerce(col, value, where) {
   if (value === undefined || value === null) return { value: null };
   let v = value;
@@ -105,12 +108,17 @@ function coerce(col, value, where) {
     if (typeof v !== 'boolean') return { error: `${where}: "${col.name}" must be true or false, got ${JSON.stringify(value)}` };
   } else if (col.type === 'date') {
     if (typeof v === 'string' && v.trim() === '') return { value: null };
-    const ok =
-      typeof v === 'string' &&
-      /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})?)?$/.test(v.trim()) &&
-      !Number.isNaN(Date.parse(v.trim()));
-    if (!ok) return { error: `${where}: "${col.name}" must be an ISO date (YYYY-MM-DD or ISO 8601 date-time), got ${JSON.stringify(value)}` };
-    v = v.trim();
+    const t = typeof v === 'string' ? v.trim().replace(' ', 'T') : '';
+    const dateOnlyInput = /^\d{4}-\d{2}-\d{2}$/.test(t);
+    const m = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(t);
+    if (!dateOnlyInput && !m) return { error: `${where}: "${col.name}" must be an ISO date (YYYY-MM-DD or ISO 8601 date-time), got ${JSON.stringify(value)}` };
+    // Never leave the meaning to the server's timezone: everything is stored as an explicit UTC instant.
+    // Date-only columns (*_date) hold the calendar day as UTC midnight; timestamps without an offset are Asia/Karachi.
+    const ms = dateOnlyInput ? Date.parse(isDateOnly(col) ? `${t}T00:00:00Z` : `${t}T00:00:00+05:00`) : Date.parse(m[3] ? t : `${t}+05:00`);
+    if (Number.isNaN(ms) || (dateOnlyInput && new Date(`${t}T00:00:00Z`).toISOString().slice(0, 10) !== t)) {
+      return { error: `${where}: "${col.name}" is not a real date: ${JSON.stringify(value)}` };
+    }
+    v = isDateOnly(col) ? `${new Date(dateOnlyInput ? ms : ms + PKT_MS).toISOString().slice(0, 10)}T00:00:00.000Z` : new Date(ms).toISOString();
   }
   if (col.enum && v !== null && !col.enum.includes(v)) {
     return { error: `${where}: "${col.name}" value "${v}" is not one of: ${col.enum.join(', ')}` };
