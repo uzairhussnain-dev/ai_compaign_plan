@@ -14,7 +14,12 @@
     "validate": "node scripts/validate-config.mjs",
     "docs:data": "node scripts/gen-data-dictionary.mjs",
     "test": "node --test \"tests/**/*.test.mjs\"",
-    "backup": "bash scripts/backup.sh"
+    "backup": "bash scripts/backup.sh",
+    "build:workflows": "node scripts/build-workflows.mjs",
+    "validate:workflows": "node scripts/validate-workflows.mjs",
+    "import:workflows": "bash scripts/import-workflows.sh",
+    "test:workflows": "bash scripts/test-workflows.sh",
+    "catalog:nodes": "node scripts/snapshot-node-catalog.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "5.3.1",

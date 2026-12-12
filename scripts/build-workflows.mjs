@@ -1,0 +1,44 @@
+#!/usr/bin/env node
+// Builds importable n8n workflow JSON from scripts/workflows/*.mjs and the Code-node
+// sources. `--check` fails if any committed JSON is out of date.
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { ROOT } from './lib/project.mjs';
+import wf00 from './workflows/wf-00-data-access.mjs';
+import wf99 from './workflows/wf-99-error-handler.mjs';
+import { testRunner, testWf00, testWf99, testWf99Child } from './workflows/test-harnesses.mjs';
+
+export const OUTPUTS = [
+  { file: 'workflows/WF-00-data-access.json', wf: wf00 },
+  { file: 'workflows/WF-99-error-handler.json', wf: wf99 },
+  { file: 'tests/workflows/TEST-WF-00-data-access-tests.json', wf: testWf00 },
+  { file: 'tests/workflows/TEST-WF-99-failing-child.json', wf: testWf99Child },
+  { file: 'tests/workflows/TEST-WF-99-error-handler-test.json', wf: testWf99 },
+  { file: 'tests/workflows/TEST-live-test-runner.json', wf: testRunner },
+];
+
+export const serialize = (wf) => JSON.stringify(wf, null, 2) + '\n';
+
+export function build({ check = false } = {}) {
+  const stale = [];
+  for (const { file, wf } of OUTPUTS) {
+    const path = join(ROOT, file);
+    const text = serialize(wf);
+    const current = existsSync(path) ? readFileSync(path, 'utf8') : null;
+    if (current === text) continue;
+    if (check) stale.push(file);
+    else writeFileSync(path, text);
+  }
+  return stale;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const check = process.argv.includes('--check');
+  const stale = build({ check });
+  if (check && stale.length) {
+    console.error(`Out of date (run npm run build:workflows): ${stale.join(', ')}`);
+    process.exit(1);
+  }
+  console.log(check ? `Workflow JSON is up to date (${OUTPUTS.length} files)` : `Built ${OUTPUTS.length} workflow files`);
+}

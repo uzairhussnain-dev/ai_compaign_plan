@@ -1,0 +1,243 @@
+{
+  "id": "WfTLiveRunner001",
+  "name": "TEST | Live Test Runner",
+  "description": "Starts the TEST harnesses inside the n8n server. POST {\"suite\":\"ping\"|\"wf00\"|\"wf99\"}. Localhost only; published only during npm run test:workflows.",
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "insta-tests-e2c49bf9-e88e-4328-9d2f-bb5245318d15",
+        "authentication": "none",
+        "responseMode": "lastNode",
+        "responseData": "firstEntryJson",
+        "options": {
+          "ipWhitelist": "127.0.0.1,::1"
+        }
+      },
+      "id": "bac5af62-bcaf-44fa-a1a0-cf35912ce44b",
+      "name": "Receive Test Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "e2c49bf9-e88e-4328-9d2f-bb5245318d15"
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-ping",
+                    "leftValue": "={{ $json.body.suite }}",
+                    "rightValue": "ping",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ping"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-wf00",
+                    "leftValue": "={{ $json.body.suite }}",
+                    "rightValue": "wf00",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "wf00"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-wf99",
+                    "leftValue": "={{ $json.body.suite }}",
+                    "rightValue": "wf99",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "wf99"
+            }
+          ]
+        },
+        "looseTypeValidation": false,
+        "options": {
+          "fallbackOutput": "none",
+          "ignoreCase": false
+        }
+      },
+      "id": "7f9e1dfb-2dec-46ef-ae4e-e4f3713c1d53",
+      "name": "Choose Suite",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// TEST | Live Test Runner: lets scripts/test-workflows.sh see that the webhook is live.\nreturn [{ json: { pong: true } }];\n"
+      },
+      "id": "26da36bc-7ef5-427c-ab31-51bd4fd19919",
+      "name": "Answer Ping",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WfT00DataTests01",
+          "cachedResultName": "TEST | WF-00 Data Access Tests",
+          "cachedResultUrl": "/workflow/WfT00DataTests01"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "296b8ed4-40ac-4aed-a152-aa9995e0d502",
+      "name": "Run WF-00 Suite",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WfT99ErrorTest01",
+          "cachedResultName": "TEST | WF-99 Error Handler Test",
+          "cachedResultUrl": "/workflow/WfT99ErrorTest01"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "31ab7857-4687-43d9-af97-07c6a449157b",
+      "name": "Run WF-99 Suite",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        200
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Receive Test Request": {
+      "main": [
+        [
+          {
+            "node": "Choose Suite",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose Suite": {
+      "main": [
+        [
+          {
+            "node": "Answer Ping",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run WF-00 Suite",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run WF-99 Suite",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": false,
+    "callerPolicy": "workflowsFromSameOwner",
+    "timezone": "Asia/Karachi"
+  },
+  "staticData": null,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "generatedBy": "scripts/build-workflows.mjs"
+  },
+  "tags": []
+}

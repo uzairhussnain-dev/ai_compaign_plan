@@ -1,0 +1,2304 @@
+{
+  "id": "Wf00DataAccess01",
+  "name": "WF-00 | Data Access",
+  "description": "Single storage interface. Input {action, table, payload, filter, options}. Validates against config/data-model.json, then routes to the Data Table adapter (Google Sheets adapter planned). Called by other workflows only.",
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "action",
+              "type": "string"
+            },
+            {
+              "name": "table",
+              "type": "string"
+            },
+            {
+              "name": "payload",
+              "type": "any"
+            },
+            {
+              "name": "filter",
+              "type": "any"
+            },
+            {
+              "name": "options",
+              "type": "any"
+            }
+          ]
+        }
+      },
+      "id": "844f2542-759f-4e06-a97e-0d288ad63476",
+      "name": "Receive Data Request",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/home/node/.n8n-files/config/{settings,data-model}.json",
+        "options": {}
+      },
+      "id": "900e8b55-ca06-4a7e-a18a-eb6dfb67731d",
+      "name": "Read Config Files",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        600
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "binaryPropertyName": "data",
+        "destinationKey": "data",
+        "options": {}
+      },
+      "id": "b7f727d1-383d-4dbe-a003-b3ad37c70578",
+      "name": "Parse Config JSON",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-00 | Validate Request\n// Backend-independent. Checks one request against config/data-model.json and\n// normalizes it, so nothing reaches a storage node unless it is valid.\n// Missing values stay null (a missing metric is never turned into 0).\nconst ROUTES = {\n  bootstrap: 'bootstrap',\n  list_tables: 'list_tables',\n  drop_test_tables: 'drop_test_tables',\n  get: 'read',\n  list: 'read',\n  exists: 'read',\n  insert: 'insert',\n  log: 'insert',\n  upsert: 'upsert',\n  update: 'update',\n};\nconst BACKENDS = ['datatable', 'google_sheets'];\nconst CONDITIONS = ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'like', 'ilike', 'isEmpty', 'isNotEmpty'];\nconst RESERVED = ['id', 'createdAt', 'updatedAt'];\nconst KNOWN_OPTIONS = ['table_prefix', 'limit', 'match'];\nconst TEST_PREFIX = 'test_';\nconst MAX_ROWS = 500;\nconst MAX_LIMIT = 1000;\nconst DEFAULT_LIMIT = 50;\n\nconst errors = [];\nconst warnings = [];\nconst isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);\nconst isBlank = (v) => v === null || v === undefined || (typeof v === 'string' && v.trim() === '');\n\n// Asia/Karachi is UTC+5 all year (no daylight saving).\nfunction nowPk() {\n  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace('Z', '+05:00');\n}\n\n// FNV-1a 32-bit, hex. Code nodes cannot load node:crypto; this is only for short, non-security IDs.\nfunction fnv1a(text) {\n  let h = 0x811c9dc5;\n  for (let i = 0; i < text.length; i++) {\n    h ^= text.charCodeAt(i);\n    h = Math.imul(h, 0x01000193) >>> 0;\n  }\n  return h.toString(16).padStart(8, '0');\n}\n\nconst requests = $('Receive Data Request').all().map((i) => i.json);\nconst parsed = $input.all().map((i) => (i.json && i.json.data !== undefined ? i.json.data : i.json));\nconst settings = parsed.find((c) => isObj(c) && isObj(c.data) && typeof c.data.backend === 'string');\nconst model = parsed.find((c) => isObj(c) && Array.isArray(c.tables));\nconst req = isObj(requests[0]) ? requests[0] : {};\nconst action = typeof req.action === 'string' ? req.action.trim().toLowerCase() : '';\nconst route = ROUTES[action];\n\nfunction reject() {\n  return [{ json: { valid: false, errors, warnings, action: action || null, table: req.table ?? null } }];\n}\n\nif (!settings) errors.push('config/settings.json could not be read or has no data.backend');\nif (!model) errors.push('config/data-model.json could not be read or has no tables');\nif (requests.length !== 1) errors.push(`send exactly one request per call (received ${requests.length}); put several rows in payload instead`);\nif (!route) errors.push(`unknown action \"${req.action ?? ''}\"; allowed: ${Object.keys(ROUTES).join(', ')}`);\nif (errors.length) return reject();\n\nconst backend = settings.data.backend;\nif (!BACKENDS.includes(backend)) errors.push(`settings.data.backend \"${backend}\" is not one of ${BACKENDS.join(', ')}`);\n\nconst options = req.options === null || req.options === undefined ? {} : req.options;\nif (!isObj(options)) errors.push('options must be an object');\nconst opts = isObj(options) ? options : {};\nfor (const k of Object.keys(opts)) if (!KNOWN_OPTIONS.includes(k)) warnings.push(`option \"${k}\" is ignored`);\n\nconst prefix = opts.table_prefix ?? settings.data.table_prefix;\nif (typeof prefix !== 'string' || !/^[a-z][a-z0-9]{0,19}_$/.test(prefix)) {\n  errors.push(`table_prefix \"${prefix}\" is invalid (lowercase letters/digits ending in \"_\", e.g. mkt_ or test_)`);\n}\nif (errors.length) return reject();\n\n// ---------------------------------------------------------------- value rules\nfunction coerce(col, value, where) {\n  if (value === undefined || value === null) return { value: null };\n  let v = value;\n  if (col.type === 'string') {\n    if (typeof v === 'object') {\n      if (!col.json) return { error: `${where}: \"${col.name}\" must be text, not ${Array.isArray(v) ? 'an array' : 'an object'}` };\n      v = JSON.stringify(v);\n    } else if (typeof v !== 'string') {\n      v = String(v);\n    }\n    if (col.enum && v.trim() === '') return { value: null };\n  } else if (col.type === 'number') {\n    if (typeof v === 'string') {\n      const t = v.trim();\n      if (t === '') return { value: null };\n      if (!/^-?\\d+(\\.\\d+)?$/.test(t)) return { error: `${where}: \"${col.name}\" must be a number, got \"${v}\"` };\n      v = Number(t);\n    }\n    if (typeof v !== 'number' || !Number.isFinite(v)) return { error: `${where}: \"${col.name}\" must be a number, got ${JSON.stringify(value)}` };\n  } else if (col.type === 'boolean') {\n    if (typeof v === 'string') {\n      const t = v.trim().toLowerCase();\n      if (t === '') return { value: null };\n      if (t !== 'true' && t !== 'false') return { error: `${where}: \"${col.name}\" must be true or false, got \"${v}\"` };\n      v = t === 'true';\n    }\n    if (typeof v !== 'boolean') return { error: `${where}: \"${col.name}\" must be true or false, got ${JSON.stringify(value)}` };\n  } else if (col.type === 'date') {\n    if (typeof v === 'string' && v.trim() === '') return { value: null };\n    const ok =\n      typeof v === 'string' &&\n      /^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,6})?)?(Z|[+-]\\d{2}:?\\d{2})?)?$/.test(v.trim()) &&\n      !Number.isNaN(Date.parse(v.trim()));\n    if (!ok) return { error: `${where}: \"${col.name}\" must be an ISO date (YYYY-MM-DD or ISO 8601 date-time), got ${JSON.stringify(value)}` };\n    v = v.trim();\n  }\n  if (col.enum && v !== null && !col.enum.includes(v)) {\n    return { error: `${where}: \"${col.name}\" value \"${v}\" is not one of: ${col.enum.join(', ')}` };\n  }\n  return { value: v };\n}\n\n// ------------------------------------------------------------- table routes\nconst base = { valid: true, errors: [], warnings, backend, action, route, table_prefix: prefix };\n\nif (route === 'bootstrap' || route === 'list_tables' || route === 'drop_test_tables') {\n  if (!isBlank(req.table)) warnings.push(`table \"${req.table}\" is ignored for action ${action}`);\n  if (route === 'drop_test_tables' && prefix !== TEST_PREFIX) {\n    errors.push(`drop_test_tables only works with table_prefix \"${TEST_PREFIX}\" (got \"${prefix}\")`);\n  }\n  const tableDefs = model.tables.map((t) => ({\n    table: t.key,\n    table_name: prefix + t.key,\n    sheet_tab: t.sheet_tab,\n    columns: t.columns.map((c) => ({ name: c.name, type: c.type })),\n  }));\n  for (const t of tableDefs) {\n    for (const c of t.columns) {\n      if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(c.name) || RESERVED.includes(c.name)) errors.push(`model column ${t.table}.${c.name} is not a valid Data Table column name`);\n    }\n  }\n  if (errors.length) return reject();\n  return [{ json: { ...base, table: null, table_defs: tableDefs } }];\n}\n\n// --------------------------------------------------------------- row routes\nlet tableKey = typeof req.table === 'string' ? req.table.trim() : '';\nif (action === 'log') {\n  if (tableKey && tableKey !== 'execution_log') errors.push(`action log always writes to execution_log (got table \"${tableKey}\")`);\n  tableKey = 'execution_log';\n}\nconst table = model.tables.find((t) => t.key === tableKey);\nif (!table) {\n  errors.push(`unknown table \"${req.table ?? ''}\"; allowed: ${model.tables.map((t) => t.key).join(', ')}`);\n  return reject();\n}\nconst colMap = Object.fromEntries(table.columns.map((c) => [c.name, c]));\nconst pkCols = table.columns.filter((c) => c.pk);\nif (pkCols.length !== 1) {\n  errors.push(`table ${tableKey} must have exactly one primary key column in the data model`);\n  return reject();\n}\nconst pk = pkCols[0].name;\n\nfunction normalizeFilter(f) {\n  if (f === undefined || f === null || f === '') return [];\n  let list;\n  if (Array.isArray(f)) list = f;\n  else if (isObj(f)) {\n    list = Object.entries(f).map(([column, value]) => (value === null ? { column, condition: 'isEmpty' } : { column, condition: 'eq', value }));\n  } else {\n    errors.push('filter must be an object {column: value} or an array of {column, condition, value}');\n    return [];\n  }\n  const out = [];\n  list.forEach((c, i) => {\n    const where = `filter ${i + 1}`;\n    if (!isObj(c)) return errors.push(`${where}: must be an object`);\n    const column = c.column ?? c.keyName;\n    const cond = c.condition ?? 'eq';\n    const col = colMap[column];\n    if (!col) return errors.push(`${where}: unknown column \"${column}\" for table ${tableKey}`);\n    if (!CONDITIONS.includes(cond)) return errors.push(`${where}: condition \"${cond}\" is not one of ${CONDITIONS.join(', ')}`);\n    if (cond === 'isEmpty' || cond === 'isNotEmpty') return out.push({ keyName: column, condition: cond });\n    const raw = c.value !== undefined ? c.value : c.keyValue;\n    if (raw === undefined || raw === null || raw === '') {\n      return errors.push(`${where}: \"${column}\" needs a value (use condition isEmpty to match empty cells)`);\n    }\n    if (cond === 'like' || cond === 'ilike') {\n      if (col.type !== 'string' || typeof raw !== 'string') return errors.push(`${where}: ${cond} works only on text columns with a text value`);\n      return out.push({ keyName: column, condition: cond, keyValue: raw });\n    }\n    const r = coerce({ ...col, enum: null }, raw, where);\n    if (r.error) return errors.push(r.error);\n    out.push({ keyName: column, condition: cond, keyValue: r.value });\n  });\n  return out;\n}\n\nfunction normalizeRow(raw, i, mode) {\n  const where = `row ${i + 1}`;\n  if (!isObj(raw)) {\n    errors.push(`${where}: must be an object`);\n    return null;\n  }\n  const out = {};\n  for (const [k, v] of Object.entries(raw)) {\n    if (RESERVED.includes(k)) {\n      errors.push(`${where}: \"${k}\" is a reserved column name`);\n      continue;\n    }\n    const col = colMap[k];\n    if (!col) {\n      errors.push(`${where}: unknown column \"${k}\" for table ${tableKey}`);\n      continue;\n    }\n    if (v === undefined) continue;\n    const r = coerce(col, v, where);\n    if (r.error) errors.push(r.error);\n    else out[k] = r.value;\n  }\n  for (const col of table.columns) {\n    if (!col.required) continue;\n    const present = Object.prototype.hasOwnProperty.call(out, col.name);\n    if (mode === 'full' ? isBlank(out[col.name]) : present && isBlank(out[col.name])) {\n      errors.push(`${where}: required column \"${col.name}\" is missing or empty`);\n    }\n  }\n  return out;\n}\n\nconst conditions = normalizeFilter(req.filter);\nconst match = opts.match === 'any' ? 'anyCondition' : 'allConditions';\nif (opts.match !== undefined && opts.match !== 'any' && opts.match !== 'all') errors.push('options.match must be \"all\" or \"any\"');\nconst tableInfo = {\n  table: tableKey,\n  sheet_tab: table.sheet_tab,\n  physical_table: prefix + tableKey,\n  pk,\n  columns: table.columns.map((c) => c.name),\n  column_types: Object.fromEntries(table.columns.map((c) => [c.name, c.type])),\n};\n\nif (route === 'read') {\n  let limit = DEFAULT_LIMIT;\n  if (opts.limit !== undefined) {\n    if (!Number.isInteger(opts.limit) || opts.limit < 1 || opts.limit > MAX_LIMIT) errors.push(`options.limit must be an integer from 1 to ${MAX_LIMIT}`);\n    else limit = opts.limit;\n  }\n  if (action === 'get') {\n    if (!conditions.some((c) => c.keyName === pk && c.condition === 'eq')) errors.push(`get needs filter {\"${pk}\": \"<value>\"} (the primary key)`);\n    limit = 2;\n  }\n  if (action === 'exists') {\n    if (conditions.length === 0) errors.push('exists needs a filter');\n    limit = 1;\n  }\n  if (!isBlank(req.payload)) warnings.push(`payload is ignored for action ${action}`);\n  if (errors.length) return reject();\n  return [{ json: { ...base, ...tableInfo, conditions, match, limit, rows: [] } }];\n}\n\n// insert / log / upsert / update\nlet payloadRows = Array.isArray(req.payload) ? req.payload : req.payload === null || req.payload === undefined ? [] : [req.payload];\nif (payloadRows.length === 0) errors.push(`${action} needs a payload (one row object or an array of rows)`);\nif (payloadRows.length > MAX_ROWS) errors.push(`payload has ${payloadRows.length} rows; the limit is ${MAX_ROWS} per call`);\nif (errors.length) return reject();\n\nif (action === 'log') {\n  payloadRows = payloadRows.map((r) => {\n    if (!isObj(r)) return r;\n    const row = { level: 'info', ...r };\n    if (isBlank(row.logged_at)) row.logged_at = nowPk();\n    if (isBlank(row.log_id)) {\n      row.log_id = `LOG-${row.execution_id ?? 'na'}-${row.event ?? 'event'}-${fnv1a(`${row.workflow}|${row.entity_id ?? ''}|${row.message ?? ''}`)}`;\n    }\n    return row;\n  });\n}\n\nif (route === 'update') {\n  if (payloadRows.length !== 1) errors.push('update takes exactly one payload object (the new values)');\n  if (conditions.length === 0) errors.push('update needs a filter, so it cannot change every row by accident');\n  const row = normalizeRow(payloadRows[0], 0, 'partial');\n  if (row && Object.prototype.hasOwnProperty.call(row, pk)) errors.push(`update cannot change the primary key \"${pk}\"; select the row with filter instead`);\n  if (row && Object.keys(row).length === 0) errors.push('update payload has no columns to change');\n  if (errors.length) return reject();\n  return [{ json: { ...base, ...tableInfo, conditions, match, rows: [row] } }];\n}\n\nconst rows = payloadRows.map((r, i) => normalizeRow(r, i, 'full'));\nconst seen = new Set();\nrows.forEach((r, i) => {\n  if (!r || isBlank(r[pk])) return;\n  if (seen.has(r[pk])) errors.push(`row ${i + 1}: duplicate ${pk} \"${r[pk]}\" in the same request`);\n  seen.add(r[pk]);\n});\nif (!isBlank(req.filter)) warnings.push(`filter is ignored for action ${action}; rows are matched on ${pk}`);\nif (errors.length) return reject();\n\nreturn [{ json: { ...base, ...tableInfo, conditions: [], match: 'anyCondition', rows, requested_keys: rows.map((r) => r[pk]) } }];\n"
+      },
+      "id": "350de242-f88b-4d5b-a9f3-7a3d5225fb54",
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "is-request-valid-",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "1396d381-77bd-4355-ae24-e409887ed829",
+      "name": "Is Request Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        960,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ 'WF-00 rejected ' + ($json.action || 'request') + ($json.table ? ' on ' + $json.table : '') + ': ' + $json.errors.join('; ') }}"
+      },
+      "id": "e7d23048-4c4c-4490-a87b-265e70173c91",
+      "name": "Reject Invalid Request",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        1000
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-datatable",
+                    "leftValue": "={{ $json.backend }}",
+                    "rightValue": "datatable",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "datatable"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-google_sheets",
+                    "leftValue": "={{ $json.backend }}",
+                    "rightValue": "google_sheets",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "google_sheets"
+            }
+          ]
+        },
+        "looseTypeValidation": false,
+        "options": {
+          "fallbackOutput": "none",
+          "ignoreCase": false
+        }
+      },
+      "id": "d08eadd8-68b0-47e2-a259-75225e3b950b",
+      "name": "Route by Backend",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1200,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "WF-00: the google_sheets backend is planned for Phase 5 and is not built yet. Keep settings.data.backend = \"datatable\". To add it, connect a Google Sheets branch here that takes the same normalized request and returns the same response shape."
+      },
+      "id": "87fcd88c-ea92-4922-a05f-a9259174df79",
+      "name": "Google Sheets Adapter (Not Enabled)",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        1000
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-bootstrap",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "bootstrap",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "bootstrap"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-list_tables",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "list_tables",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "list_tables"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-read",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "read",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "read"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-insert",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "insert",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "insert"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-upsert",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "upsert",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "upsert"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-update",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-drop_test_tables",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "drop_test_tables",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "drop_test_tables"
+            }
+          ]
+        },
+        "looseTypeValidation": false,
+        "options": {
+          "fallbackOutput": "none",
+          "ignoreCase": false
+        }
+      },
+      "id": "f0983622-da0a-44f9-aa90-fe3a2937b553",
+      "name": "Route Data Table Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1440,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "list",
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "e2bfd980-a9fc-45e9-a9cf-94a433b2bcd6",
+      "name": "List Existing Tables",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        -600
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-00 | Plan Missing Tables\n// Reports which data-model tables are missing (the Create chain that follows creates\n// them; existing tables are left untouched) and which existing tables have columns\n// that differ from config/data-model.json (reported as drift, never altered).\nconst req = $('Validate Request').first().json;\nconst existing = $input.all().map((i) => i.json).filter((t) => t && typeof t.name === 'string');\nconst byName = new Map(existing.map((t) => [t.name, t]));\nconst missing = [];\nconst drift = [];\nfor (const def of req.table_defs) {\n  const found = byName.get(def.table_name);\n  if (!found) {\n    missing.push(def.table_name);\n    continue;\n  }\n  if (Array.isArray(found.columns)) {\n    const have = new Map(found.columns.map((c) => [c.name, c.type]));\n    const absent = def.columns.filter((c) => !have.has(c.name)).map((c) => c.name);\n    const wrongType = def.columns.filter((c) => have.has(c.name) && have.get(c.name) !== c.type).map((c) => `${c.name} (${have.get(c.name)} != ${c.type})`);\n    if (absent.length || wrongType.length) drift.push({ table: def.table_name, missing_columns: absent, type_mismatches: wrongType });\n  }\n}\nreturn [{ json: { missing, drift } }];\n"
+      },
+      "id": "66e42484-dbc6-4908-ac8b-fb8e5e5b4c60",
+      "name": "Plan Missing Tables",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        -600
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "={{ $('Validate Request').first().json.table_prefix }}brand_settings",
+        "columns": {
+          "column": [
+            {
+              "name": "setting_key",
+              "type": "string"
+            },
+            {
+              "name": "setting_value",
+              "type": "string"
+            },
+            {
+              "name": "value_type",
+              "type": "string"
+            },
+            {
+              "name": "source",
+              "type": "string"
+            },
+            {
+              "name": "updated_at",
+              "type": "date"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "7ba48b5d-0b6d-402e-ae32-215a15ec75e6",
+      "name": "Create Table brand_settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2160,
+        -900
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "={{ $('Validate Request').first().json.table_prefix }}campaigns",
+        "columns": {
+          "column": [
+            {
+              "name": "campaign_id",
+              "type": "string"
+            },
+            {
+              "name": "campaign_name",
+              "type": "string"
+            },
+            {
+              "name": "brand_name",
+              "type": "string"
+            },
+            {
+              "name": "niche",
+              "type": "string"
+            },
+            {
+              "name": "platform",
+              "type": "string"
+            },
+            {
+              "name": "country",
+              "type": "string"
+            },
+            {
+              "name": "target_audience",
+              "type": "string"
+            },
+            {
+              "name": "objective",
+              "type": "string"
+            },
+            {
+              "name": "start_date",
+              "type": "date"
+            },
+            {
+              "name": "end_date",
+              "type": "date"
+            },
+            {
+              "name": "duration_days",
+              "type": "number"
+            },
+            {
+              "name": "budget_total",
+              "type": "number"
+            },
+            {
+              "name": "budget_daily",
+              "type": "number"
+            },
+            {
+              "name": "currency",
+              "type": "string"
+            },
+            {
+              "name": "status",
+              "type": "string"
+            },
+            {
+              "name": "config_hash",
+              "type": "string"
+            },
+            {
+              "name": "created_at",
+              "type": "date"
+            },
+            {
+              "name": "updated_at",
+              "type": "date"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "de4506ae-393a-4b91-a9b4-a38e10a1c772",
+      "name": "Create Table campaigns",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        -900
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "={{ $('Validate Request').first().json.table_prefix }}audience_personas",
+        "columns": {
+          "column": [
+            {
+              "name": "persona_id",
+              "type": "string"
+            },
+            {
+              "name": "campaign_id",
+              "type": "string"
+            },
+            {
+              "name": "persona_name",
+              "type": "string"
+            },
+            {
+              "name": "segment_id",
+              "type": "string"
+            },
+            {
+              "name": "description",
+              "type": "string"
+            },
+            {
+              "name": "pain_points",
+              "type": "string"
+            },
+            {
+              "name": "goals",
+              "type": "string"
+            },
+            {
+              "name": "objections",
+              "type": "string"
+            },
+            {
+              "name": "relevant_services",
+              "type": "string"
+            },
+            {
+              "name": "source",
+              "type": "string"
+            },
+            {
+              "name": "model",
+              "type": "string"
+            },
+            {
+              "name": "created_at",
+              "type": "date"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "fc09a555-f7e5-4882-adfd-db6e54815eec",
+      "name": "Create Table audience_personas",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        -900
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "={{ $('Validate Request').first().json.table_prefix }}content_calendar",
+        "columns": {
+          "column": [
+            {
+              "name": "calendar_id",
+              "type": "string"
+            },
+            {
+              "name": "campaign_id",
+              "type": "string"
+            },
+            {
+              "name": "day_number",
+              "type": "number"
+            },
+            {
+              "name": "scheduled_date",
+              "type": "date"
+            },
+            {
+              "name": "scheduled_time",
+              "type": "string"
+            },
+            {
+              "name": "format",
+              "type": "string"
+            },
+            {
+              "name": "content_pillar",
+              "type": "string"
+            },
+            {
+              "name": "service_id",
+              "type": "string"
+            },
+            {
+              "name": "persona_id",
+              "type": "string"
+            },
+            {
+              "name": "topic",
+              "type": "string"
+            },
+            {
+              "name": "goal",
+              "type": "string"
+            },
+            {
+              "name": "status",
+              "type": "string"
+            },
+            {
+              "name": "created_at",
+              "type": "date"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "54603c31-9fe9-42b4-a38b-17943347b059",
+      "name": "Create Table content_calendar",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2880,
+        -900
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "={{ $('Validate Request').first().json.table_prefix }}generated_content",
+        "columns": {
+          "column": [
+            {
+              "name": "content_id",
+              "type": "string"
+            },
+            {
+              "name": "calendar_id",
+              "type": "string"
+            },
+            {
+              "name": "campaign_id",
+              "type": "string"
+            },
+            {
+              "name": "version",
+              "type": "number"
+            },
+            {
+              "name": "format",
+              "type": "string"
+            },
+            {
+              "name": "hook",
+              "type": "string"
+            },
+            {
+              "name": "caption",
+              "type": "string"
+            },
+            {
+              "name": "cta",
+              "type": "string"
+            },
+            {
+              "name": "hashtags",
+              "type": "string"
+            },
+            {
+              "name": "carousel_slides",
+              "type": "string"
+            },
+            {
+              "name": "reel_script",
+              "type": "string"
+            },
+            {
+              "name": "alt_text",
+              "type": "string"
+            },
+            {
+              "name": "source",
+              "type": "string"
+            },
+            {
+              "name": "model",
+              "type": "string"
+            },
+            {
+              "name": "prompt_version",
+              "type": "string"
+            },
+            {
+              "name": "quality_score",
+              "type": "number"
+            },
+            {
+              "name": "quality_issues",
+              "type": "string"
+            },
+            {
+              "name": "status",
+              "type": "string"
+            },
+            {
+              "name": "content_hash",
+              "type": "string"
+            },
+            {
+              "name": "created_at",
+              "type": "date"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "0c77911b-d0c3-47f7-af6c-6d298083bbc6",
+      "name": "Create Table generated_content",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3120,
+        -900
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "={{ $('Validate Request').first().json.table_prefix }}creative_assets",
+        "columns": {
+          "column": [
+            {
+              "name": "asset_id",
+              "type": "string"
+            },
+            {
+              "name": "content_id",
+              "type": "string"
+            },
+            {
+              "name": "campaign_id",
+              "type": "string"
+            },
+            {
+              "name": "asset_type",
+              "type": "string"
+            },
+            {
+              "name": "template_id",
+              "type": "string"
+            },
+            {
+              "name": "width",
+              "type": "number"
+            },
+            {
+              "name": "height",
+              "type": "number"
+            },
+            {
+              "name": "html_path",
+              "type": "string"
+            },
+            {
+              "name": "png_path",
+              "type": "string"
+            },
+            {
+              "name": "png_sha256",
+              "type": "string"
+            },
+            {
+              "name": "drive_file_id",
+              "type": "string"
+            },
+            {
+              "name": "render_status",
+              "type": "string"
+            },
+            {
+              "name": "created_at",
+              "type": "date"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "d5536811-dc97-49e5-a95b-c2a1e38639e6",
+      "name": "Create Table creative_assets",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3360,
+        -900
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "={{ $('Validate Request').first().json.table_prefix }}publishing_logs",
+        "columns": {
+          "column": [
+            {
+              "name": "publish_key",
+              "type": "string"
+            },
+            {
+              "name": "content_id",
+              "type": "string"
+            },
+            {
+              "name": "campaign_id",
+              "type": "string"
+            },
+            {
+              "name": "placement",
+              "type": "string"
+            },
+            {
+              "name": "asset_ids",
+              "type": "string"
+            },
+            {
+              "name": "approval_status",
+              "type": "string"
+            },
+            {
+              "name": "approved_by",
+              "type": "string"
+            },
+            {
+              "name": "approved_at",
+              "type": "date"
+            },
+            {
+              "name": "method",
+              "type": "string"
+            },
+            {
+              "name": "publish_status",
+              "type": "string"
+            },
+            {
+              "name": "scheduled_for",
+              "type": "date"
+            },
+            {
+              "name": "published_at",
+              "type": "date"
+            },
+            {
+              "name": "ig_media_id",
+              "type": "string"
+            },
+            {
+              "name": "permalink",
+              "type": "string"
+            },
+            {
+              "name": "error_message",
+              "type": "string"
+            },
+            {
+              "name": "updated_at",
+              "type": "date"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "698584b0-65f8-4f81-a9bf-3af96044f01a",
+      "name": "Create Table publishing_logs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2160,
+        -660
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "={{ $('Validate Request').first().json.table_prefix }}ad_analytics",
+        "columns": {
+          "column": [
+            {
+              "name": "record_id",
+              "type": "string"
+            },
+            {
+              "name": "campaign_id",
+              "type": "string"
+            },
+            {
+              "name": "report_date",
+              "type": "date"
+            },
+            {
+              "name": "meta_campaign_name",
+              "type": "string"
+            },
+            {
+              "name": "ad_set_name",
+              "type": "string"
+            },
+            {
+              "name": "ad_name",
+              "type": "string"
+            },
+            {
+              "name": "content_id",
+              "type": "string"
+            },
+            {
+              "name": "source",
+              "type": "string"
+            },
+            {
+              "name": "currency",
+              "type": "string"
+            },
+            {
+              "name": "amount_spent",
+              "type": "number"
+            },
+            {
+              "name": "reach",
+              "type": "number"
+            },
+            {
+              "name": "impressions",
+              "type": "number"
+            },
+            {
+              "name": "profile_visits",
+              "type": "number"
+            },
+            {
+              "name": "link_clicks",
+              "type": "number"
+            },
+            {
+              "name": "post_engagement",
+              "type": "number"
+            },
+            {
+              "name": "results",
+              "type": "number"
+            },
+            {
+              "name": "result_type",
+              "type": "string"
+            },
+            {
+              "name": "cost_per_result_reported",
+              "type": "number"
+            },
+            {
+              "name": "import_batch_id",
+              "type": "string"
+            },
+            {
+              "name": "imported_at",
+              "type": "date"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "176a5b3c-2dd3-4b20-a79f-416496595905",
+      "name": "Create Table ad_analytics",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        -660
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "={{ $('Validate Request').first().json.table_prefix }}daily_performance",
+        "columns": {
+          "column": [
+            {
+              "name": "perf_id",
+              "type": "string"
+            },
+            {
+              "name": "campaign_id",
+              "type": "string"
+            },
+            {
+              "name": "report_date",
+              "type": "date"
+            },
+            {
+              "name": "day_number",
+              "type": "number"
+            },
+            {
+              "name": "spend",
+              "type": "number"
+            },
+            {
+              "name": "cumulative_spend",
+              "type": "number"
+            },
+            {
+              "name": "budget_used_pct",
+              "type": "number"
+            },
+            {
+              "name": "reach",
+              "type": "number"
+            },
+            {
+              "name": "impressions",
+              "type": "number"
+            },
+            {
+              "name": "engagement",
+              "type": "number"
+            },
+            {
+              "name": "link_clicks",
+              "type": "number"
+            },
+            {
+              "name": "profile_visits",
+              "type": "number"
+            },
+            {
+              "name": "results",
+              "type": "number"
+            },
+            {
+              "name": "engagement_rate_reach_pct",
+              "type": "number"
+            },
+            {
+              "name": "engagement_rate_impr_pct",
+              "type": "number"
+            },
+            {
+              "name": "ctr_pct",
+              "type": "number"
+            },
+            {
+              "name": "cpm",
+              "type": "number"
+            },
+            {
+              "name": "cpc",
+              "type": "number"
+            },
+            {
+              "name": "cost_per_result",
+              "type": "number"
+            },
+            {
+              "name": "frequency",
+              "type": "number"
+            },
+            {
+              "name": "data_completeness",
+              "type": "string"
+            },
+            {
+              "name": "missing_fields",
+              "type": "string"
+            },
+            {
+              "name": "computed_at",
+              "type": "date"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "36fde44d-d87a-4964-a65d-e7fb551cfa83",
+      "name": "Create Table daily_performance",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        -660
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "={{ $('Validate Request').first().json.table_prefix }}analysis_insights",
+        "columns": {
+          "column": [
+            {
+              "name": "insight_id",
+              "type": "string"
+            },
+            {
+              "name": "campaign_id",
+              "type": "string"
+            },
+            {
+              "name": "insight_type",
+              "type": "string"
+            },
+            {
+              "name": "statement",
+              "type": "string"
+            },
+            {
+              "name": "evidence",
+              "type": "string"
+            },
+            {
+              "name": "model",
+              "type": "string"
+            },
+            {
+              "name": "created_at",
+              "type": "date"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "7719fc7c-8b79-42da-a681-4f5cb2e077fc",
+      "name": "Create Table analysis_insights",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2880,
+        -660
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "={{ $('Validate Request').first().json.table_prefix }}execution_log",
+        "columns": {
+          "column": [
+            {
+              "name": "log_id",
+              "type": "string"
+            },
+            {
+              "name": "workflow",
+              "type": "string"
+            },
+            {
+              "name": "execution_id",
+              "type": "string"
+            },
+            {
+              "name": "level",
+              "type": "string"
+            },
+            {
+              "name": "event",
+              "type": "string"
+            },
+            {
+              "name": "entity_id",
+              "type": "string"
+            },
+            {
+              "name": "message",
+              "type": "string"
+            },
+            {
+              "name": "logged_at",
+              "type": "date"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "6f403058-37cf-45b7-a7c5-94fc1c0e3530",
+      "name": "Create Table execution_log",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3120,
+        -660
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "={{ $('Validate Request').first().json.table_prefix }}error_log",
+        "columns": {
+          "column": [
+            {
+              "name": "error_id",
+              "type": "string"
+            },
+            {
+              "name": "workflow",
+              "type": "string"
+            },
+            {
+              "name": "execution_id",
+              "type": "string"
+            },
+            {
+              "name": "failed_node",
+              "type": "string"
+            },
+            {
+              "name": "error_message",
+              "type": "string"
+            },
+            {
+              "name": "execution_mode",
+              "type": "string"
+            },
+            {
+              "name": "occurred_at",
+              "type": "date"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "bc03bc09-8156-48df-a510-de7be04916a1",
+      "name": "Create Table error_log",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3360,
+        -660
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "list",
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "37d562d9-c8ff-4bc7-a30a-570401f59b50",
+      "name": "List Project Tables",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        -300
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.physical_table }}"
+        },
+        "returnAll": true,
+        "orderBy": false
+      },
+      "id": "6609e198-84c5-411f-aabc-20e85ef4a4aa",
+      "name": "Find Rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-00 | Apply Filter\n// Data Table reads fetch the table; the caller's filter and limit are applied here.\nconst req = $('Validate Request').first().json;\n// Shared filter logic (the build inserts this file where \"// SHARED_FILTER\" appears).\n// Backend-independent, so a future Google Sheets adapter filters exactly the same way.\n// SQL-like: an empty cell (null/undefined/\"\") matches only isEmpty, never a comparison.\nfunction isEmptyValue(v) {\n  return v === null || v === undefined || v === '';\n}\nfunction likeToRegExp(pattern, flags) {\n  const body = String(pattern)\n    .replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')\n    .replace(/%/g, '.*')\n    .replace(/_/g, '.');\n  return new RegExp(`^${body}$`, flags);\n}\nfunction normalizeForType(v, type) {\n  if (type === 'date') return Date.parse(v);\n  if (type === 'number') return Number(v);\n  if (type === 'boolean') return v === true || v === 'true';\n  return String(v);\n}\nfunction matchesCondition(row, c, types) {\n  const v = row[c.keyName];\n  if (c.condition === 'isEmpty') return isEmptyValue(v);\n  if (c.condition === 'isNotEmpty') return !isEmptyValue(v);\n  if (isEmptyValue(v)) return false;\n  if (c.condition === 'like') return likeToRegExp(c.keyValue, '').test(String(v));\n  if (c.condition === 'ilike') return likeToRegExp(c.keyValue, 'i').test(String(v));\n  const type = types[c.keyName];\n  const a = normalizeForType(v, type);\n  const b = normalizeForType(c.keyValue, type);\n  switch (c.condition) {\n    case 'eq': return a === b;\n    case 'neq': return a !== b;\n    case 'gt': return a > b;\n    case 'gte': return a >= b;\n    case 'lt': return a < b;\n    case 'lte': return a <= b;\n    default: throw new Error(`unsupported condition ${c.condition}`);\n  }\n}\nfunction matchesFilter(row, conditions, match, types) {\n  if (!conditions || conditions.length === 0) return true;\n  const test = (c) => matchesCondition(row, c, types);\n  return match === 'anyCondition' ? conditions.some(test) : conditions.every(test);\n}\nconst rows = $input\n  .all()\n  .map((i) => i.json)\n  .filter((r) => r && r.id !== undefined);\nconst matched = rows.filter((r) => matchesFilter(r, req.conditions, req.match, req.column_types)).slice(0, req.limit);\nif (matched.length === 0) return [{ json: { __no_items: true } }];\nreturn matched.map((r) => ({ json: r }));\n"
+      },
+      "id": "78d9017b-64c3-417b-a643-a795f7999e7a",
+      "name": "Apply Filter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.physical_table }}"
+        },
+        "returnAll": true,
+        "orderBy": false
+      },
+      "id": "071e11ad-20d9-4c19-a373-f2befd82f940",
+      "name": "Find Existing Keys",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        300
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-00 | Plan New Rows\n// Insert never creates a second row with the same primary key: rows whose key\n// already exists are skipped and reported back as skipped_duplicates.\nconst req = $('Validate Request').first().json;\nconst existing = new Set(\n  $input\n    .all()\n    .map((i) => i.json[req.pk])\n    .filter((v) => v !== undefined && v !== null),\n);\nconst fresh = req.rows.filter((r) => !existing.has(r[req.pk]));\nif (fresh.length === 0) return [{ json: { __no_items: true } }];\nreturn fresh.map((r) => ({ json: r }));\n"
+      },
+      "id": "004ecf03-84bc-4efc-a7a9-9fce6a3922d2",
+      "name": "Plan New Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "nothing-to-insert-",
+              "leftValue": "={{ $json.__no_items === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "f63b75d1-1ccc-4847-a9f6-068feeb250ad",
+      "name": "Nothing To Insert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2160,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Validate Request').first().json.physical_table }}"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "21ce203b-4b97-4240-a33f-0de9f7dc33a5",
+      "name": "Insert Rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "rows",
+        "include": "noOtherFields",
+        "options": {}
+      },
+      "id": "7116a9fe-ad2c-459e-a1b9-120febf7558f",
+      "name": "Split Rows For Upsert",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Validate Request').first().json.physical_table }}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "={{ $('Validate Request').first().json.pk }}",
+              "condition": "eq",
+              "keyValue": "={{ $json[$('Validate Request').first().json.pk] }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "22f38c31-993c-4e8b-a5e8-673913fbe4c2",
+      "name": "Upsert Rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.physical_table }}"
+        },
+        "returnAll": true,
+        "orderBy": false
+      },
+      "id": "34e1c821-b097-4394-ab8b-e80743da1ee7",
+      "name": "Find Rows To Update",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        900
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-00 | Prepare Row Updates\n// \"Find Rows To Update\" fetched the table; the caller's filter selects the rows here.\n// Each item = { id, ...new values }. The Data Table node selects the row by its internal\n// id and removes `id` from the values it writes.\nconst req = $('Validate Request').first().json;\n// Shared filter logic (the build inserts this file where \"// SHARED_FILTER\" appears).\n// Backend-independent, so a future Google Sheets adapter filters exactly the same way.\n// SQL-like: an empty cell (null/undefined/\"\") matches only isEmpty, never a comparison.\nfunction isEmptyValue(v) {\n  return v === null || v === undefined || v === '';\n}\nfunction likeToRegExp(pattern, flags) {\n  const body = String(pattern)\n    .replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')\n    .replace(/%/g, '.*')\n    .replace(/_/g, '.');\n  return new RegExp(`^${body}$`, flags);\n}\nfunction normalizeForType(v, type) {\n  if (type === 'date') return Date.parse(v);\n  if (type === 'number') return Number(v);\n  if (type === 'boolean') return v === true || v === 'true';\n  return String(v);\n}\nfunction matchesCondition(row, c, types) {\n  const v = row[c.keyName];\n  if (c.condition === 'isEmpty') return isEmptyValue(v);\n  if (c.condition === 'isNotEmpty') return !isEmptyValue(v);\n  if (isEmptyValue(v)) return false;\n  if (c.condition === 'like') return likeToRegExp(c.keyValue, '').test(String(v));\n  if (c.condition === 'ilike') return likeToRegExp(c.keyValue, 'i').test(String(v));\n  const type = types[c.keyName];\n  const a = normalizeForType(v, type);\n  const b = normalizeForType(c.keyValue, type);\n  switch (c.condition) {\n    case 'eq': return a === b;\n    case 'neq': return a !== b;\n    case 'gt': return a > b;\n    case 'gte': return a >= b;\n    case 'lt': return a < b;\n    case 'lte': return a <= b;\n    default: throw new Error(`unsupported condition ${c.condition}`);\n  }\n}\nfunction matchesFilter(row, conditions, match, types) {\n  if (!conditions || conditions.length === 0) return true;\n  const test = (c) => matchesCondition(row, c, types);\n  return match === 'anyCondition' ? conditions.some(test) : conditions.every(test);\n}\nconst values = req.rows[0];\nconst targets = $input\n  .all()\n  .map((i) => i.json)\n  .filter((r) => r && r.id !== undefined && r.id !== null)\n  .filter((r) => matchesFilter(r, req.conditions, req.match, req.column_types));\nif (targets.length === 0) return [{ json: { __no_items: true } }];\nreturn targets.map((r) => ({ json: { id: r.id, ...values } }));\n"
+      },
+      "id": "1a9e84dc-1e2c-49e1-a31e-80ea63382068",
+      "name": "Prepare Row Updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "nothing-to-update-",
+              "leftValue": "={{ $json.__no_items === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "06f58b4b-526f-4084-a0df-a093d348154b",
+      "name": "Nothing To Update?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2160,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Validate Request').first().json.physical_table }}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "bdc878a3-b4bb-4ba8-a3e2-827628c053b1",
+      "name": "Update Rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        1000
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "list",
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "644d6359-0c3f-4c3d-a9da-b1b037266561",
+      "name": "List Test Tables",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        1200
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-00 | Plan Test Table Drops\n// Only tables named exactly test_<data-model table> are deleted. Nothing else,\n// whatever its name, can be dropped through WF-00.\nconst req = $('Validate Request').first().json;\nconst allowed = new Set(req.table_defs.map((d) => d.table_name));\nconst drops = $input\n  .all()\n  .map((i) => i.json)\n  .filter((t) => t && typeof t.name === 'string' && t.name.startsWith('test_') && allowed.has(t.name));\nif (drops.length === 0) return [{ json: { __no_items: true } }];\nreturn drops.map((t) => ({ json: { id: t.id, name: t.name } }));\n"
+      },
+      "id": "ed94f277-59f9-48ca-a728-74152cc91d9f",
+      "name": "Plan Test Table Drops",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        1200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "nothing-to-drop-",
+              "leftValue": "={{ $json.__no_items === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "f3e28268-fa71-4613-aca9-0194ccfa4df0",
+      "name": "Nothing To Drop?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2160,
+        1200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "delete",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        }
+      },
+      "id": "e81127e6-e3e6-46ec-a07d-51357564a8f0",
+      "name": "Delete Test Table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        1300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-00 | Build Response\n// One response shape for every action and every backend:\n// { ok, action, table, backend, physical_table, rows, count, ... }.\n// Rows contain exactly the data-model columns; a value the store does not\n// have comes back as null (never 0, never invented).\nconst req = $('Validate Request').first().json;\nconst isMarker = (j) => !j || Object.keys(j).length === 0 || j.__no_items === true;\nconst input = $input.all().map((i) => i.json).filter((j) => !isMarker(j));\nconst ran = (name) => {\n  try {\n    return $(name).isExecuted;\n  } catch (e) {\n    return false;\n  }\n};\n\nfunction cleanRow(r) {\n  const out = {};\n  for (const c of req.columns) out[c] = r[c] === undefined ? null : r[c];\n  return out;\n}\n\nconst res = {\n  ok: true,\n  action: req.action,\n  table: req.table,\n  backend: req.backend,\n  table_prefix: req.table_prefix,\n  physical_table: req.physical_table ?? null,\n  rows: [],\n  count: 0,\n  warnings: req.warnings ?? [],\n};\n\nswitch (req.route) {\n  case 'bootstrap': {\n    const plan = $('Plan Missing Tables').first().json;\n    const made = new Set(\n      req.table_defs\n        .filter((d) => ran(`Create Table ${d.table}`))\n        .flatMap((d) => $(`Create Table ${d.table}`).all().map((i) => i.json.name)),\n    );\n    const all = req.table_defs.map((d) => d.table_name);\n    const notCreated = plan.missing.filter((n) => !made.has(n));\n    if (notCreated.length) throw new Error(`WF-00 bootstrap: tables not created: ${notCreated.join(', ')}`);\n    res.created = plan.missing;\n    res.existing = all.filter((n) => !plan.missing.includes(n));\n    res.drift = plan.drift;\n    res.count = all.length;\n    if (res.drift.length) res.warnings = [...res.warnings, `${res.drift.length} existing table(s) differ from the data model; see drift`];\n    break;\n  }\n  case 'list_tables': {\n    const tables = input.filter((t) => typeof t.name === 'string' && t.name.startsWith(req.table_prefix));\n    res.tables = tables.map((t) => ({ name: t.name, id: t.id, columns: Array.isArray(t.columns) ? t.columns.length : null }));\n    const expected = req.table_defs.map((d) => d.table_name);\n    res.missing = expected.filter((n) => !tables.some((t) => t.name === n));\n    res.count = tables.length;\n    break;\n  }\n  case 'drop_test_tables': {\n    res.dropped = ran('Delete Test Table') ? $('Plan Test Table Drops').all().map((i) => i.json.name).filter(Boolean) : [];\n    res.count = res.dropped.length;\n    break;\n  }\n  case 'read': {\n    res.rows = input.map(cleanRow);\n    res.count = res.rows.length;\n    if (req.action === 'get') {\n      if (res.rows.length > 1) res.warnings = [...res.warnings, `${res.rows.length} rows share ${req.pk}; returning the first`];\n      res.row = res.rows[0] ?? null;\n      res.found = res.rows.length > 0;\n    }\n    if (req.action === 'exists') res.exists = res.rows.length > 0;\n    break;\n  }\n  case 'insert': {\n    const written = ran('Insert Rows') ? $('Insert Rows').all().map((i) => i.json).filter((j) => !isMarker(j)) : [];\n    res.rows = written.map(cleanRow);\n    res.count = res.rows.length;\n    const writtenKeys = new Set(res.rows.map((r) => r[req.pk]));\n    res.skipped_duplicates = req.requested_keys.filter((k) => !writtenKeys.has(k));\n    break;\n  }\n  case 'upsert': {\n    res.rows = input.map(cleanRow);\n    res.count = res.rows.length;\n    break;\n  }\n  case 'update': {\n    const updated = ran('Update Rows') ? $('Update Rows').all().map((i) => i.json).filter((j) => !isMarker(j)) : [];\n    res.rows = updated.map(cleanRow);\n    res.count = res.rows.length;\n    if (res.count === 0) res.warnings = [...res.warnings, 'no row matched the filter; nothing was updated'];\n    break;\n  }\n  default:\n    throw new Error(`WF-00 Build Response: unexpected route ${req.route}`);\n}\n\nreturn [{ json: res }];\n"
+      },
+      "id": "9125304f-a14f-4533-a664-21ce8f778090",
+      "name": "Build Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Receive Data Request": {
+      "main": [
+        [
+          {
+            "node": "Read Config Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Config Files": {
+      "main": [
+        [
+          {
+            "node": "Parse Config JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Config JSON": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Is Request Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Request Valid?": {
+      "main": [
+        [
+          {
+            "node": "Route by Backend",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Invalid Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Backend": {
+      "main": [
+        [
+          {
+            "node": "Route Data Table Action",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Google Sheets Adapter (Not Enabled)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Data Table Action": {
+      "main": [
+        [
+          {
+            "node": "List Existing Tables",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List Project Tables",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Existing Keys",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Split Rows For Upsert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Rows To Update",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List Test Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Existing Tables": {
+      "main": [
+        [
+          {
+            "node": "Plan Missing Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Missing Tables": {
+      "main": [
+        [
+          {
+            "node": "Create Table brand_settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Table brand_settings": {
+      "main": [
+        [
+          {
+            "node": "Create Table campaigns",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Table campaigns": {
+      "main": [
+        [
+          {
+            "node": "Create Table audience_personas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Table audience_personas": {
+      "main": [
+        [
+          {
+            "node": "Create Table content_calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Table content_calendar": {
+      "main": [
+        [
+          {
+            "node": "Create Table generated_content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Table generated_content": {
+      "main": [
+        [
+          {
+            "node": "Create Table creative_assets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Table creative_assets": {
+      "main": [
+        [
+          {
+            "node": "Create Table publishing_logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Table publishing_logs": {
+      "main": [
+        [
+          {
+            "node": "Create Table ad_analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Table ad_analytics": {
+      "main": [
+        [
+          {
+            "node": "Create Table daily_performance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Table daily_performance": {
+      "main": [
+        [
+          {
+            "node": "Create Table analysis_insights",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Table analysis_insights": {
+      "main": [
+        [
+          {
+            "node": "Create Table execution_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Table execution_log": {
+      "main": [
+        [
+          {
+            "node": "Create Table error_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Table error_log": {
+      "main": [
+        [
+          {
+            "node": "Build Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Project Tables": {
+      "main": [
+        [
+          {
+            "node": "Build Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Rows": {
+      "main": [
+        [
+          {
+            "node": "Apply Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Filter": {
+      "main": [
+        [
+          {
+            "node": "Build Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Existing Keys": {
+      "main": [
+        [
+          {
+            "node": "Plan New Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan New Rows": {
+      "main": [
+        [
+          {
+            "node": "Nothing To Insert?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nothing To Insert?": {
+      "main": [
+        [
+          {
+            "node": "Build Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Rows": {
+      "main": [
+        [
+          {
+            "node": "Build Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Rows For Upsert": {
+      "main": [
+        [
+          {
+            "node": "Upsert Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Rows": {
+      "main": [
+        [
+          {
+            "node": "Build Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Rows To Update": {
+      "main": [
+        [
+          {
+            "node": "Prepare Row Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Row Updates": {
+      "main": [
+        [
+          {
+            "node": "Nothing To Update?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nothing To Update?": {
+      "main": [
+        [
+          {
+            "node": "Build Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Rows": {
+      "main": [
+        [
+          {
+            "node": "Build Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Test Tables": {
+      "main": [
+        [
+          {
+            "node": "Plan Test Table Drops",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Test Table Drops": {
+      "main": [
+        [
+          {
+            "node": "Nothing To Drop?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nothing To Drop?": {
+      "main": [
+        [
+          {
+            "node": "Build Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delete Test Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Test Table": {
+      "main": [
+        [
+          {
+            "node": "Build Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": false,
+    "callerPolicy": "workflowsFromSameOwner",
+    "timezone": "Asia/Karachi"
+  },
+  "staticData": null,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "generatedBy": "scripts/build-workflows.mjs"
+  },
+  "tags": []
+}

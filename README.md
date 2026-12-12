@@ -13,8 +13,8 @@ campaign** aimed at small businesses and startups in Pakistan.
 |---|---|---|
 | Infra | Docker + n8n 3.5.6 (SQLite, 127.0.0.1 only) | Done (2026-12-12) |
 | 1 | Inspection | Done |
-| 2 | Architecture, data model, config, templates, rendering, docs, Git | **Done (2026-12-12)**, awaiting approval for Phase 3 |
-| 3 | Build WF-00..08 + WF-99 as importable JSON | Not started |
+| 2 | Architecture, data model, config, templates, rendering, docs, Git | Done (2026-12-12) |
+| 3 | Build WF-00..08 + WF-99 as importable JSON | **In progress:** WF-00 Data Access and WF-99 Error Handler built, imported inactive, tested (see `docs/TESTING.md`); WF-01..08 not started |
 | 4 | Validation and tests of the workflows | Not started |
 | 5 | Integration setup (Gemini, Google, Meta) | Not started |
 | 6 | Final report | Not started |
@@ -25,7 +25,7 @@ campaign** aimed at small businesses and startups in Pakistan.
 .
 ├── config/                 brand.json, campaign.json, settings.json, data-model.json, schemas/   (read-only in n8n)
 ├── templates/              feed-post/, carousel/, story/, reels/, _shared/, manifest.json        (read-only in n8n)
-├── workflows/              WF-*.json exports (Phase 3)
+├── workflows/              WF-*.json (generated; import inactive) + src/ (Code-node JavaScript)
 ├── assets/
 │   ├── generated/          HTML/PNG output, per campaign (the only folder n8n can write; git-ignored)
 │   └── brand/              logo files once the brand exists
@@ -56,7 +56,11 @@ npm run render:samples            # sample PNGs → assets/generated/_samples/pn
 | `npm run render:samples` | Build and render the sample creatives |
 | `npm run validate` | Validate configuration, data model and templates |
 | `npm run docs:data` | Regenerate `docs/DATA_DICTIONARY.md` from `config/data-model.json` |
-| `npm test` | All tests |
+| `npm test` | All offline tests |
+| `npm run build:workflows` | Generate workflow JSON from `scripts/workflows/` + `workflows/src/` (`-- --check` to verify) |
+| `npm run validate:workflows` | Static checks of every workflow file |
+| `npm run import:workflows` | Import `workflows/WF-*.json` into n8n, inactive (`-- --tests` adds the TEST harnesses) |
+| `npm run test:workflows` | Live tests in the n8n server; temporarily publishes WF-00/WF-99/TEST workflows (local webhook, container-only) and restores the previous state |
 | `npm run backup` | Online backup to `backups/` (contains secrets) |
 
 ## Stack

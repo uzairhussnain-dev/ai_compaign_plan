@@ -1,0 +1,454 @@
+{
+  "id": "WfT99ErrorTest01",
+  "name": "TEST | WF-99 Error Handler Test",
+  "description": "Creates test_ tables, runs a child workflow that fails, waits for WF-99, checks the redacted error_log row, then drops the test tables.",
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "85486c5a-91f6-46e6-adec-19db493b8eb0",
+      "name": "Start Test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "d5004605-94bb-4f8f-ae45-a8a9fb2ff752",
+      "name": "Receive Runner Call",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "bootstrap",
+            "table": "={{ null }}",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: 'test_' } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "1c7a754f-6471-4339-a7f2-3d15cd7a5dc6",
+      "name": "Create Test Tables",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WfT99FailChild01",
+          "cachedResultName": "TEST | WF-99 Failing Child",
+          "cachedResultUrl": "/workflow/WfT99FailChild01"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "9f9a6eb9-7669-42be-a128-2082b8a60232",
+      "name": "Run Failing Child",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 10,
+        "unit": "seconds"
+      },
+      "id": "e9351613-d3d1-43fe-adb4-95f40de1d675",
+      "name": "Wait For Error Handler",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "error_log",
+            "payload": "={{ null }}",
+            "filter": "={{ { workflow: 'TEST | WF-99 Failing Child' } }}",
+            "options": "={{ { table_prefix: 'test_', limit: 10 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "5508fc86-6685-4b34-a435-c7cf912acd8c",
+      "name": "Read Logged Error",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        960,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// TEST | WF-99: the error_log row must exist and contain no fake secret.\n// Shared by the failing child and the checker: obviously fake secrets, assembled at\n// runtime so the repository never contains a string that looks like a real key.\nconst fake = (head, n) => head + 'FAKE0TEST'.repeat(8).slice(0, n);\nconst FAKE = {\n  googleKey: fake('AI' + 'za', 35),\n  googleToken: fake('ya' + '29.', 40),\n  metaToken: fake('E' + 'AA', 40),\n  bearer: fake('tok', 30),\n  password: 'hunter2-' + 'not-real',\n  hex: 'ab'.repeat(20),\n  email: 'someone' + '@' + 'example.com',\n  phone: '+92' + '3001234567',\n};\nconst res = $input.first().json;\nconst problems = [];\nif (res.error) problems.push(`reading error_log failed: ${res.error}`);\nconst rows = (res.rows || []).filter((r) => r.workflow === 'TEST | WF-99 Failing Child');\nif (rows.length !== 1) problems.push(`expected 1 error_log row for the failing child, found ${rows.length}`);\nconst row = rows[0] || {};\nconst msg = String(row.error_message || '');\nfor (const [name, value] of Object.entries(FAKE)) {\n  if (msg.includes(value)) problems.push(`${name} was not redacted`);\n}\nfor (const marker of ['[REDACTED_GOOGLE_KEY]', '[REDACTED_GOOGLE_TOKEN]', '[REDACTED_META_TOKEN]', 'Bearer [REDACTED]', '[REDACTED_EMAIL]', '[REDACTED_PHONE]']) {\n  if (!msg.includes(marker)) problems.push(`missing redaction marker ${marker}`);\n}\nif (!msg.startsWith('Simulated failure for the WF-99 test.')) problems.push('message text lost');\nif (msg.length > 1000) problems.push(`message longer than 1,000 characters (${msg.length})`);\nif (!/^ERR-\\d+$/.test(String(row.error_id || ''))) problems.push(`error_id \"${row.error_id}\" is not ERR-<execution id>`);\nif (row.execution_id && row.error_id !== `ERR-${row.execution_id}`) problems.push('error_id does not match execution_id');\nif (row.failed_node !== 'Throw Simulated Error') problems.push(`failed_node is \"${row.failed_node}\"`);\nif (!row.occurred_at) problems.push('occurred_at is empty');\nreturn [{ json: { suite: 'WF-99 Error Handler', passed: problems.length === 0, problems, logged_row: row } }];\n"
+      },
+      "id": "82b3bd17-f056-4b30-ae06-7cd003169b47",
+      "name": "Check Redaction",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "drop_test_tables",
+            "table": "={{ null }}",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: 'test_' } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "ed3bf149-1293-4f71-a7fe-b4bf88e32d1a",
+      "name": "Drop Test Tables",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1440,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// TEST | WF-99: report after cleanup; fail the run if a check failed.\nconst result = $('Check Redaction').first().json;\nconst cleanup = $input.first().json;\nconst problems = [...result.problems];\nif (cleanup.error || cleanup.ok !== true) problems.push(`cleanup failed: ${cleanup.error || 'not ok'}`);\nif (problems.length) throw new Error(`WF-99 test failed: ${JSON.stringify([...problems, `stored message: ${result.logged_row?.error_message ?? '(none)'}`])}`);\nreturn [{ json: { ...result, cleanup: { dropped: cleanup.count } } }];\n"
+      },
+      "id": "a01aec3b-c391-4f5e-abbc-156a58f43c04",
+      "name": "Report Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Start Test": {
+      "main": [
+        [
+          {
+            "node": "Create Test Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive Runner Call": {
+      "main": [
+        [
+          {
+            "node": "Create Test Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Test Tables": {
+      "main": [
+        [
+          {
+            "node": "Run Failing Child",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Failing Child": {
+      "main": [
+        [
+          {
+            "node": "Wait For Error Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait For Error Handler": {
+      "main": [
+        [
+          {
+            "node": "Read Logged Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Logged Error": {
+      "main": [
+        [
+          {
+            "node": "Check Redaction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Redaction": {
+      "main": [
+        [
+          {
+            "node": "Drop Test Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drop Test Tables": {
+      "main": [
+        [
+          {
+            "node": "Report Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": false,
+    "callerPolicy": "workflowsFromSameOwner",
+    "timezone": "Asia/Karachi"
+  },
+  "staticData": null,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "generatedBy": "scripts/build-workflows.mjs"
+  },
+  "tags": []
+}

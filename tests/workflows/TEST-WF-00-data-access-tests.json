@@ -1,0 +1,207 @@
+{
+  "id": "WfT00DataTests01",
+  "name": "TEST | WF-00 Data Access Tests",
+  "description": "Runs 33 requests against WF-00 using test_ tables only, checks every response, and drops the test tables.",
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "5289b5ec-67af-4c46-a5de-fd8ebeee59d4",
+      "name": "Start Tests",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "915725ee-7240-4337-aae8-fcf68a3cb28f",
+      "name": "Receive Runner Call",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// TEST | WF-00: one item per request, run in order. Uses only test_ tables,\n// which are dropped at the start and at the end. All values are obviously fake.\nconst T = { table_prefix: 'test_' };\nconst NOW = '2026-12-12T12:00:00+05:00';\nconst CMP = 'CMP-20991201-0000test';\nconst campaign = {\n  campaign_id: CMP,\n  campaign_name: 'Automated test campaign',\n  brand_name: 'BRAND_NAME_PLACEHOLDER',\n  niche: 'AI & Business Automation',\n  platform: 'instagram',\n  country: 'PK',\n  target_audience: ['Small businesses', 'Startups'],\n  objective: 'awareness_engagement',\n  start_date: '2099-12-01',\n  end_date: '2099-12-05',\n  duration_days: 5,\n  budget_total: 2000,\n  budget_daily: 400,\n  currency: 'PKR',\n  status: 'initialized',\n  config_hash: 'test-config-hash',\n  created_at: NOW,\n  updated_at: NOW,\n};\nconst CMP2 = 'CMP-20991208-0001test';\nconst campaign2 = { ...campaign, campaign_id: CMP2, campaign_name: 'Second automated test campaign', start_date: '2099-12-08', end_date: '2099-12-12' };\nconst adRow = {\n  record_id: 'ADR-2099-12-01-test0001',\n  campaign_id: CMP,\n  report_date: '2099-12-01',\n  meta_campaign_name: 'Test campaign',\n  source: 'manual_entry',\n  currency: 'PKR',\n  amount_spent: null, // not reported\n  reach: '', // blank cell\n  // impressions: omitted entirely\n  link_clicks: 0, // a real measured zero\n  import_batch_id: 'IMP-TEST-0001',\n  imported_at: NOW,\n};\n\nconst cases = [\n  { name: 'clean start: drop old test tables', action: 'drop_test_tables', options: T, checks: [['ok', 'eq', true]] },\n  { name: 'bootstrap creates 12 tables', action: 'bootstrap', options: T, checks: [['created.length', 'eq', 12], ['existing.length', 'eq', 0]] },\n  { name: 'bootstrap again creates nothing', action: 'bootstrap', options: T, checks: [['created.length', 'eq', 0], ['existing.length', 'eq', 12], ['drift.length', 'eq', 0]] },\n  { name: 'list_tables sees all 12', action: 'list_tables', options: T, checks: [['count', 'eq', 12], ['missing.length', 'eq', 0]] },\n  { name: 'insert campaign', action: 'insert', table: 'campaigns', payload: campaign, options: T, checks: [['count', 'eq', 1], ['skipped_duplicates.length', 'eq', 0], ['rows.0.target_audience', 'eq', '[\"Small businesses\",\"Startups\"]'], ['rows.0.budget_total', 'eq', 2000]] },\n  { name: 'insert same key is skipped', action: 'insert', table: 'campaigns', payload: campaign, options: T, checks: [['count', 'eq', 0], ['skipped_duplicates.0', 'eq', CMP]] },\n  { name: 'upsert updates existing row', action: 'upsert', table: 'campaigns', payload: { ...campaign, status: 'strategy_ready' }, options: T, checks: [['count', 'eq', 1], ['rows.0.status', 'eq', 'strategy_ready']] },\n  { name: 'upsert again stays one row', action: 'upsert', table: 'campaigns', payload: { ...campaign, status: 'strategy_ready' }, options: T, checks: [['count', 'eq', 1]] },\n  { name: 'list shows exactly one campaign', action: 'list', table: 'campaigns', options: T, checks: [['count', 'eq', 1]] },\n  { name: 'insert a second campaign (filters must discriminate)', action: 'insert', table: 'campaigns', payload: campaign2, options: T, checks: [['count', 'eq', 1]] },\n  { name: 'get by primary key', action: 'get', table: 'campaigns', filter: { campaign_id: CMP }, options: T, checks: [['found', 'eq', true], ['count', 'eq', 1], ['row.campaign_id', 'eq', CMP], ['row.status', 'eq', 'strategy_ready'], ['row.duration_days', 'eq', 5], ['row.campaign_name', 'eq', 'Automated test campaign']] },\n  { name: 'exists true', action: 'exists', table: 'campaigns', filter: { campaign_id: CMP }, options: T, checks: [['exists', 'eq', true]] },\n  { name: 'exists false', action: 'exists', table: 'campaigns', filter: { campaign_id: 'CMP-NOPE' }, options: T, checks: [['exists', 'eq', false]] },\n  { name: 'insert ad row with missing metrics', action: 'insert', table: 'ad_analytics', payload: adRow, options: T, checks: [['count', 'eq', 1]] },\n  { name: 'missing metrics read back as null, real zero as 0', action: 'get', table: 'ad_analytics', filter: { record_id: adRow.record_id }, options: T, checks: [['row.amount_spent', 'isNull'], ['row.reach', 'isNull'], ['row.impressions', 'isNull'], ['row.profile_visits', 'isNull'], ['row.link_clicks', 'eq', 0]] },\n  { name: 'update by filter changes only the matching row', action: 'update', table: 'campaigns', filter: { campaign_id: CMP }, payload: { status: 'content_ready', updated_at: NOW }, options: T, checks: [['count', 'eq', 1], ['rows.0.campaign_id', 'eq', CMP], ['rows.0.status', 'eq', 'content_ready']] },\n  { name: 'the other campaign is untouched', action: 'get', table: 'campaigns', filter: { campaign_id: CMP2 }, options: T, checks: [['found', 'eq', true], ['row.status', 'eq', 'initialized']] },\n  { name: 'list with a status filter returns one of two', action: 'list', table: 'campaigns', filter: { status: 'content_ready' }, options: T, checks: [['count', 'eq', 1], ['rows.0.campaign_id', 'eq', CMP]] },\n  { name: 'list with any-match on two keys returns both', action: 'list', table: 'campaigns', filter: [{ column: 'campaign_id', value: CMP }, { column: 'campaign_id', value: CMP2 }], options: { ...T, match: 'any' }, checks: [['count', 'eq', 2]] },\n  { name: 'list with limit 1 returns one', action: 'list', table: 'campaigns', options: { ...T, limit: 1 }, checks: [['count', 'eq', 1]] },\n  { name: 'update matching nothing changes nothing', action: 'update', table: 'campaigns', filter: { campaign_id: 'CMP-NOPE' }, payload: { status: 'running' }, options: T, checks: [['count', 'eq', 0]] },\n  { name: 'log writes execution_log', action: 'log', payload: { workflow: 'TEST | WF-00 Data Access Tests', execution_id: 'test-exec-1', event: 'tests_ran', message: 'log action works' }, options: T, checks: [['table', 'eq', 'execution_log'], ['count', 'eq', 1], ['rows.0.log_id', 'startsWith', 'LOG-test-exec-1-tests_ran-'], ['rows.0.level', 'eq', 'info']] },\n  { name: 'list with filter and limit', action: 'list', table: 'ad_analytics', filter: { campaign_id: CMP }, options: { ...T, limit: 10 }, checks: [['count', 'eq', 1]] },\n  { name: 'reject unknown table', action: 'list', table: 'customers', options: T, expect_error: 'unknown table \"customers\"' },\n  { name: 'reject unknown column', action: 'insert', table: 'campaigns', payload: { ...campaign, campaign_id: 'CMP-X1', colour: 'blue' }, options: T, expect_error: 'unknown column \"colour\"' },\n  { name: 'reject invalid enum', action: 'insert', table: 'campaigns', payload: { ...campaign, campaign_id: 'CMP-X2', status: 'live' }, options: T, expect_error: '\"status\" value \"live\" is not one of' },\n  { name: 'reject missing required column', action: 'insert', table: 'campaigns', payload: { ...campaign, campaign_id: 'CMP-X3', campaign_name: '' }, options: T, expect_error: 'required column \"campaign_name\"' },\n  { name: 'reject text in a number column', action: 'insert', table: 'ad_analytics', payload: { ...adRow, record_id: 'ADR-X4', reach: 'lots' }, options: T, expect_error: '\"reach\" must be a number' },\n  { name: 'reject object in a plain text column', action: 'insert', table: 'campaigns', payload: { ...campaign, campaign_id: 'CMP-X5', niche: { a: 1 } }, options: T, expect_error: '\"niche\" must be text' },\n  { name: 'reject drop on campaign tables', action: 'drop_test_tables', options: { table_prefix: 'mkt_' }, expect_error: 'only works with table_prefix \"test_\"' },\n  { name: 'reject update without filter', action: 'update', table: 'campaigns', payload: { status: 'running' }, options: T, expect_error: 'update needs a filter' },\n  { name: 'reject unknown action', action: 'truncate', table: 'campaigns', options: T, expect_error: 'unknown action \"truncate\"' },\n  { name: 'clean end: drop test tables', action: 'drop_test_tables', options: T, checks: [['count', 'eq', 12]] },\n];\n\nreturn cases.map((c) => ({ json: { table: null, payload: null, filter: null, ...c } }));\n"
+      },
+      "id": "da682bb7-d962-4c19-a89e-6a0752570dbc",
+      "name": "Build Test Cases",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "={{ $json.action }}",
+            "table": "={{ $json.table }}",
+            "payload": "={{ $json.payload }}",
+            "filter": "={{ $json.filter }}",
+            "options": "={{ $json.options }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "7b6f42c3-0ab0-48aa-a81b-a4f3f5a2c797",
+      "name": "Run WF-00 Request",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// TEST | WF-00: compare each WF-00 response with its case. Fails the run if any case fails.\nconst cases = $('Build Test Cases').all().map((i) => i.json);\nconst results = $input.all().map((i) => i.json);\nconst get = (o, path) => path.split('.').reduce((a, k) => (a === null || a === undefined ? undefined : a[k]), o);\nconst same = (a, b) => JSON.stringify(a) === JSON.stringify(b);\n\nconst report = cases.map((c, i) => {\n  const r = results[i];\n  const problems = [];\n  if (r === undefined) problems.push('no response');\n  else if (c.expect_error) {\n    if (!r.error) problems.push(`expected an error containing \"${c.expect_error}\", got ok response`);\n    else if (!String(r.error).includes(c.expect_error)) problems.push(`error was \"${r.error}\"`);\n  } else if (r.error) problems.push(`unexpected error: ${r.error}`);\n  else {\n    if (r.ok !== true) problems.push('ok is not true');\n    for (const [path, op, want] of c.checks || []) {\n      const got = get(r, path);\n      const pass =\n        op === 'eq' ? same(got, want) : op === 'isNull' ? got === null : op === 'startsWith' ? typeof got === 'string' && got.startsWith(want) : false;\n      if (!pass) problems.push(`${path} ${op} ${want === undefined ? '' : JSON.stringify(want)} (got ${JSON.stringify(got)})`);\n    }\n  }\n  return { case: i + 1, name: c.name, pass: problems.length === 0, problems };\n});\n\nconst failed = report.filter((r) => !r.pass);\nconst summary = { suite: 'WF-00 Data Access', total: report.length, passed: report.length - failed.length, failed: failed.length, responses: results.length, report };\nif (results.length !== cases.length) summary.failed += 1;\nif (summary.failed > 0) {\n  throw new Error(`WF-00 tests failed: ${JSON.stringify({ failed: failed.map((f) => ({ case: f.case, name: f.name, problems: f.problems })), responses: results.length, cases: cases.length })}`);\n}\nreturn [{ json: summary }];\n"
+      },
+      "id": "a78f7de1-d5da-43fb-ad37-a8fd65201551",
+      "name": "Check Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Start Tests": {
+      "main": [
+        [
+          {
+            "node": "Build Test Cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive Runner Call": {
+      "main": [
+        [
+          {
+            "node": "Build Test Cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Test Cases": {
+      "main": [
+        [
+          {
+            "node": "Run WF-00 Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run WF-00 Request": {
+      "main": [
+        [
+          {
+            "node": "Check Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": false,
+    "callerPolicy": "workflowsFromSameOwner",
+    "timezone": "Asia/Karachi"
+  },
+  "staticData": null,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "generatedBy": "scripts/build-workflows.mjs"
+  },
+  "tags": []
+}

@@ -8,6 +8,11 @@
 | `npm test` | Everything below (Node's built-in test runner, no extra framework) |
 | `npm run render:samples` | Builds and renders the 8 sample creatives; fails on wrong PNG size; reports text overflow |
 | `node scripts/gen-data-dictionary.mjs --check` | `docs/DATA_DICTIONARY.md` is up to date with `config/data-model.json` |
+| `npm run build:workflows -- --check` | The workflow JSON matches its sources (`scripts/workflows/`, `workflows/src/`, `tests/workflows/src/`) |
+| `npm run validate:workflows` | Static validation of every workflow file (see below) |
+| `npm run import:workflows` | Validates, then imports `workflows/WF-*.json` inactive (`-- --tests` also imports the TEST harnesses) and checks nothing is active |
+| `npm run test:workflows` | Live tests inside the n8n container with `n8n execute` (needs WF-00, and for WF-99 also WF-99 and the TEST child, **published**; see WORKFLOW_DESIGN §1) |
+| `npm run catalog:nodes` | Refreshes `tests/fixtures/n8n-node-catalog.json` from the running container (after any n8n change) |
 
 ## Test suites (`tests/`)
 
@@ -17,15 +22,23 @@
 | `template-engine.test.mjs` | HTML escaping (script injection is neutralised), raw-partial allow-list, sections and inverted sections, unresolved-tag errors, brand CSS sanitisation, required-field and max-length errors, every fixture builds a script-free document with the correct size tag |
 | `render.test.mjs` | Real Chromium render of every fixture → exact 1080×1350 / 1080×1920 PNGs, manifest SHA-256 matches, no layout warnings (skipped automatically if no Chromium is found) |
 | `docs-consistency.test.mjs` | Data dictionary in sync; all required docs exist; WORKFLOW_DESIGN covers WF-00..08 and WF-99; compose mounts match `settings.paths` |
+| `workflows.test.mjs` | Generated JSON in sync; every workflow passes static validation; the validator catches broken workflows (active, old node version, bad expression, missing node reference, dangling connection, error-workflow loop); WF-00 `Validate Request` accepts good rows and rejects 16 kinds of bad request; missing metrics stay `null` and a real `0` stays `0`; insert skips existing keys; only `test_<model table>` can be dropped; responses contain model columns only; WF-99 redacts 13 kinds of secret and contact detail, drops the stack trace, truncates to 1,000 characters, handles trigger errors and routes `TEST \|` workflows to `test_` tables. Code nodes run in a small n8n-like sandbox (`$input`, `$('Node')`). |
 | `repo-safety.test.mjs` | Git ignores `.env*`, `data/`, `backups/`, `secrets/`, OAuth/credential JSON files, keys, `node_modules`, generated output; it does **not** ignore project files; the n8n encryption key appears in no file Git would track |
 
-## Workflow testing (Phase 3–4)
+## Workflow testing
 
-1. **Static validation** (`scripts/validate-workflows.mjs`, Phase 3): JSON syntax; unique node names and IDs; every connection points at an existing node and output; every node type and `typeVersion` exists in this instance's n8n 3.5.6 catalogue (read from the container); required parameters present; `active:false`; `settings.errorWorkflow` set; no hardcoded secrets (pattern scan); credentials referenced by name only.
-2. **Import**: CLI import into n8n, inactive.
-3. **Execution**: each workflow has a Manual Trigger test path, run with `n8n execute --id <id>` inside the container, writing to isolated `test_` Data Tables (input `table_prefix:"test_"`), which are deleted afterwards.
-4. **Without credentials**: `ai.enabled=false` → template-fallback paths are tested end-to-end. Google, Meta and Gemini paths are verified for structure only and reported as **"not tested: credential required"** until you create the credential.
-5. **Test data rule**: fixtures with metrics are fictional, labelled `TEST`, and only ever written to `test_` tables. They never reach the real campaign tables, the presentation or any report.
+1. **Static validation** (`scripts/validate-workflows.mjs`): JSON syntax; fixed 16-character ID; `active:false`; `executionOrder v1`; unique node names (no default names) and IDs; every node type exists and uses the **newest** `typeVersion` in the n8n 3.5.6 catalogue snapshot; every connection points at an existing node and a real output; no unconnected nodes; every `{{ }}` expression and every Code node compiles; every `$('Node')` reference exists; Execute Workflow calls name a known workflow and send exactly the inputs its trigger declares; error workflows exist and have an Error Trigger; WF-00/WF-99 have no error workflow; only WF-00 uses Data Table/Google Sheets nodes; Code nodes use no `require` or environment access; no pinned data; secret pattern scan.
+2. **Offline logic tests** (`tests/workflows.test.mjs`): see the table above.
+3. **Import**: `npm run import:workflows`, always inactive; re-import updates the same ID.
+4. **Live tests** (`npm run test:workflows`): they must run **inside the n8n server**. `n8n execute` cannot load the Data Table module, and in non-manual runs n8n calls sub-workflows and error workflows only from their published version. The script therefore:
+   1. checks the JSON is current and valid, and that all six workflows are imported;
+   2. publishes, in dependency order, whichever of WF-00, WF-99, `TEST | WF-99 Failing Child`, the two TEST harnesses and `TEST | Live Test Runner` are not already published;
+   3. waits until the runner webhook answers `ping`. It accepts requests only from 127.0.0.1/::1, so the script calls it from inside the container with `docker exec … wget`;
+   4. runs `TEST | WF-00 Data Access Tests`: 33 requests (bootstrap twice, list_tables, insert, duplicate insert, upsert twice, a second campaign so filters must discriminate, get, exists ×2, missing-metric round trip, update of one row only, untouched second row, status filter, any-match, limit, update matching nothing, log, filtered list, 9 rejected requests, clean-up) against `test_` tables, which it drops at the start and at the end;
+   5. runs `TEST | WF-99 Error Handler Test`: it creates `test_` tables, makes `TEST | WF-99 Failing Child` throw an error full of **fake** secrets (assembled at run time, so the repository holds no key-shaped strings), waits 10 s for WF-99, checks the stored `test_error_log` row is redacted and correctly keyed, and drops the test tables;
+   6. unpublishes exactly what it published (a shell `trap`, so this also happens on failure or Ctrl-C) and checks the publish state matches what it was before.
+5. **Without credentials**: `ai.enabled=false` → template-fallback paths are tested end-to-end. Google, Meta and Gemini paths are verified for structure only and reported as **"not tested: credential required"** until you create the credential.
+6. **Test data rule**: fixtures are fictional, labelled `TEST`, and only ever written to `test_` tables. They never reach the real campaign tables, the presentation or any report.
 
 ## Latest results
 

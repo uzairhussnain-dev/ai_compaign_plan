@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Live workflow tests inside the n8n server.
+#   bash scripts/test-workflows.sh            # WF-00 suite, then the WF-99 end-to-end test
+#   bash scripts/test-workflows.sh wf00|wf99  # one suite
+#
+# Why it works this way (n8n 3.5.6):
+#   - `n8n execute` (CLI) cannot load the Data Table module, so tests must run in the server.
+#   - In non-manual runs n8n calls sub-workflows and error workflows only from their
+#     PUBLISHED version.
+# So the script temporarily publishes WF-00, WF-99, the TEST workflows and
+# "TEST | Live Test Runner" (a webhook that accepts requests from inside the container only),
+# triggers the suites from inside the container, and then restores the previous publish
+# state, also on failure or Ctrl-C. Tests use test_ tables only and drop them.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+CONTAINER="${N8N_CONTAINER:-insta-campaign-n8n}"
+RUNNER_PATH=$(node -e 'const w=require("./tests/workflows/TEST-live-test-runner.json");console.log(w.nodes.find(n=>n.type==="n8n-nodes-base.webhook").parameters.path)')
+URL="http://127.0.0.1:5678/webhook/$RUNNER_PATH"
+# Publish order matters: n8n refuses to publish a workflow whose sub-workflows are unpublished.
+ORDER=(Wf00DataAccess01 Wf99ErrorHandler WfT99FailChild01 WfT00DataTests01 WfT99ErrorTest01 WfTLiveRunner001)
+suites=("$@")
+[ ${#suites[@]} -eq 0 ] && suites=(wf00 wf99)
+
+n8n_cli() { docker exec "$CONTAINER" n8n "$@" 2>&1 | grep -v -E 'license SDK|^\s*$' || true; }
+published() { docker exec "$CONTAINER" n8n list:workflow --active=true 2>/dev/null | cut -d'|' -f1; }
+post() { docker exec "$CONTAINER" wget -q -O- -T "$2" --header 'Content-Type: application/json' --post-data "{\"suite\":\"$1\"}" "$URL" 2>/dev/null; }
+
+node scripts/build-workflows.mjs --check
+node scripts/validate-workflows.mjs > /dev/null || { echo "validation failed: run npm run validate:workflows" >&2; exit 1; }
+for id in "${ORDER[@]}"; do
+  docker exec "$CONTAINER" n8n list:workflow 2>/dev/null | cut -d'|' -f1 | grep -qx "$id" || { echo "workflow $id is not imported: run npm run import:workflows -- --tests" >&2; exit 1; }
+done
+
+before=$(published)
+we_published=()
+restore() {
+  local i
+  for ((i=${#we_published[@]}-1; i>=0; i--)); do n8n_cli unpublish:workflow --id="${we_published[$i]}" > /dev/null; done
+  local now; now=$(published)
+  if [ "$now" != "$before" ]; then echo "WARNING: publish state differs from before the tests:" >&2; echo "$now" >&2; return 1; fi
+  echo "publish state restored ($( [ -z "$before" ] && echo 'nothing published' || echo "$before" | tr '\n' ' '))"
+}
+trap restore EXIT
+
+for id in "${ORDER[@]}"; do
+  if ! grep -qx "$id" <<<"$before"; then
+    out=$(n8n_cli publish:workflow --id="$id")
+    grep -q 'Publishing workflow' <<<"$out" || { echo "could not publish $id:" >&2; echo "$out" >&2; exit 1; }
+    we_published+=("$id")
+  fi
+done
+echo "published for the test run: ${we_published[*]:-none}"
+
+printf 'waiting for the runner webhook'
+for _ in $(seq 1 60); do
+  if post ping 10 | grep -q pong; then echo ' ... live'; break; fi
+  printf '.'; sleep 2
+done
+post ping 10 | grep -q pong || { echo; echo "runner webhook did not come up within 2 minutes" >&2; exit 1; }
+
+status=0
+for s in "${suites[@]}"; do
+  echo "== suite $s"
+  res=$(post "$s" 600) || { echo "request failed" >&2; status=1; continue; }
+  printf '%s' "$res" | node -e '
+    let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
+      let j; try { j = JSON.parse(s); } catch { console.log(s.slice(0, 2000)); process.exit(1); }
+      if (j.error) {
+        const m = String(j.error).match(/tests? failed: (.*?)( \[line \d+\])?$/s);
+        let detail = m ? m[1] : j.error;
+        try { const f = JSON.parse(detail); detail = (f.failed || f).map ? (f.failed || f).map(x => typeof x === "string" ? x : `FAIL ${x.case} ${x.name} -> ${x.problems.join("; ")}`).join("\n") : detail; } catch {}
+        console.log(detail); process.exit(1);
+      }
+      if (j.report) { for (const r of j.report) console.log(`${r.pass ? "PASS" : "FAIL"} ${String(r.case).padStart(2)} ${r.name}${r.problems.length ? "  -> " + r.problems.join("; ") : ""}`); console.log(`${j.passed}/${j.total} passed`); process.exit(j.failed ? 1 : 0); }
+      console.log(JSON.stringify(j, null, 2)); process.exit(j.passed === false ? 1 : 0);
+    });' || status=1
+done
+exit $status

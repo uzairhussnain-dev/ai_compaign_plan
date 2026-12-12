@@ -1,7 +1,13 @@
 # Workflow Design
 
-Specification for the ten n8n workflows. **Phase 2 status: designed, not yet built.**
-Phase 3 turns each section into an importable file in `workflows/`, and Phase 4 validates and tests it.
+Specification for the ten n8n workflows.
+
+| Workflow | Status |
+|---|---|
+| WF-00 Data Access, WF-99 Error Handler | **Built (Phase 3)**: `workflows/WF-00-data-access.json`, `workflows/WF-99-error-handler.json`, imported inactive |
+| WF-01 … WF-08 | Designed, not yet built |
+
+The JSON is generated: Code-node JavaScript lives in `workflows/src/`, node layout in `scripts/workflows/*.mjs`, and `npm run build:workflows` writes the JSON (`--check` fails if it drifts). Do not hand-edit the JSON; edit the sources and rebuild.
 
 ## 1. Conventions (all workflows)
 
@@ -11,7 +17,9 @@ Phase 3 turns each section into an importable file in `workflows/`, and Phase 4 
 | Node names | Verb + object, e.g. `Validate Campaign Input`, `Check Campaign Exists`, `Call Gemini API`. No default names such as `Code1`. |
 | Node versions | The newest version available in n8n 3.5.6 (deprecated versions are blocked on this instance). Checked against the instance's node catalogue in Phase 4. |
 | Activation | Every workflow is imported **inactive**. Nothing runs on a schedule unless you turn it on. |
-| Settings | `executionOrder: v1`, `errorWorkflow: <WF-99 id>`, `saveDataErrorExecution: all`, `saveManualExecutions: true`, `callerPolicy: workflowsFromSameOwner`, timezone `Asia/Karachi`. |
+| Settings | `executionOrder: v1`, `errorWorkflow: Wf99ErrorHandler` (except WF-00 and WF-99, see below), `saveDataErrorExecution: all`, `saveManualExecutions: true`, `callerPolicy: workflowsFromSameOwner`, timezone `Asia/Karachi`. |
+| IDs | Fixed 16-character IDs in the JSON (`Wf00DataAccess01`, `Wf99ErrorHandler`, …), so workflows can reference each other and a re-import updates the same workflow. WF-01 keeps its existing ID `Di9njXxf9J5ODYGa`. |
+| Publication (n8n 3.x) | In automatic and CLI runs, n8n calls sub-workflows and error workflows only from their **published** (active) version. Manual runs from the editor use the draft. So WF-00 must be published before WF-01…08 can call it automatically, and WF-99 must be published before it receives errors. Publishing WF-00/WF-99 starts no listener (no schedule, no webhook); it only makes them callable. Nothing is published without your approval. |
 | Triggers | Each workflow has (a) an **Execute Workflow Trigger** with a declared input schema, so other workflows and tests can call it, and (b) a **Manual Trigger** test path that reads its defaults from `config/` or from the database. User-facing steps add a **Form Trigger** (WF-01 setup, WF-05 approval, WF-06 CSV upload). |
 | Config | Read with **Read/Write Files from Disk** → **Extract from File** (JSON) from `/home/node/.n8n-files/config/`. Workflows never read environment variables (blocked). |
 | Data | Only through **WF-00 \| Data Access** (Execute Workflow node). No workflow calls the Data Table or Google Sheets nodes directly. |
@@ -37,29 +45,39 @@ These are copied into the Code nodes that need them (Code nodes cannot import pr
 
 ## 2. WF-00 | Data Access (platform)
 
-**Purpose:** a single storage interface, so Google Sheets can replace Data Tables without touching the other workflows.
+**Purpose:** the only workflow that touches storage, so Google Sheets can be added later without changing WF-01…WF-08.
+**File:** `workflows/WF-00-data-access.json` · **ID:** `Wf00DataAccess01` · **Sources:** `workflows/src/wf-00/`, `scripts/workflows/wf-00-data-access.mjs`
 
 | | |
 |---|---|
-| Trigger | Execute Workflow Trigger only (called by other workflows) |
-| Input | `{ operation, table, key?, filter?, data?, rows?, table_prefix? }` |
-| Operations | `bootstrap` (create any missing tables from `config/data-model.json`), `get` (by primary key), `list` (filter, limit), `exists`, `insert`, `upsert` (by primary key), `update`, `log`, `delete_test_rows` (only when the prefix is `test_`) |
-| Routing | `Load Settings` → `Validate Request` (table is in the data model, operation allowed, row columns match the model, required fields present, enums valid) → **Switch** on `settings.data.backend` → `datatable` branch (Data Table node: row get/insert/upsert/update/rowExists, table create/list) or `google_sheets` branch (Google Sheets node with the same column names, sheet tab = `sheet_tab`) |
-| Output | `{ ok, operation, table, rows:[…], count, created? }` |
-| Idempotency | `upsert` matches on the table's primary key. `bootstrap` only creates tables that are missing. |
-| Errors | An unknown table, unknown column or invalid enum value is rejected before any write. |
-| Credentials | None for Data Tables. `Google Sheets (OAuth2)` only when the backend is `google_sheets`. |
-| Test | `bootstrap` with `table_prefix:"test_"` → 12 tables created; upsert the same row twice → 1 row; get → the row. |
+| Trigger | Execute Workflow Trigger (v1.3) with declared inputs `action` (string), `table` (string), `payload` (any), `filter` (any), `options` (any). One request per call; many rows go in `payload`. |
+| Actions | `bootstrap` (create missing tables from `config/data-model.json`), `list_tables`, `get` (by primary key), `list` (filter, limit ≤ 1,000), `exists`, `insert` (skips keys that already exist), `upsert` (matches the primary key), `update` (filter required, primary key unchangeable), `log` (writes `execution_log`, fills `log_id`, `level`, `logged_at`), `drop_test_tables` (only with prefix `test_`, only tables named `test_<model table>`). |
+| `filter` | `{column: value}` (equality; `null` matches empty) or `[{column, condition, value}]` with `eq, neq, gt, gte, lt, lte, like, ilike, isEmpty, isNotEmpty`. `options.match`: `all` (default) or `any`. SQL-like: an empty cell matches only `isEmpty`/`isNotEmpty`, never a comparison. `like`/`ilike` use `%` and `_`. |
+| Filtering (how) | n8n 3.5.6 silently ignores an expression for a Data Table node's whole filter list (it would match **every** row) and for a "Create table" column list. So reads fetch the table and filter in the shared Code function `workflows/src/wf-00/_filter-rows.js` (also what a Sheets adapter will use), updates change rows selected by their internal `id`, upsert uses one static filter entry on the primary key, and each table has its own Create node with static columns from the data model. The validator rejects the broken forms. Suitable for this project's table sizes (hundreds to a few thousand rows). |
+| `options` | `table_prefix` (default `settings.data.table_prefix` = `mkt_`; tests use `test_`), `limit`, `match`. |
+| Layers | `Read Config Files` + `Parse Config JSON` → **`Validate Request`** (backend-independent: table and columns exist, types, enums, required fields, JSON columns serialized, duplicate keys in one request) → `Is Request Valid?` (no → **Stop and Error** with every problem listed) → **`Route by Backend`** (`settings.data.backend`) → **Data Table adapter** (`Route Data Table Action` → Data Table v1.1 nodes, table addressed by name `<prefix><table>`) or **Google Sheets adapter** (placeholder that stops with a clear message) → **`Build Response`** (same shape for every action and backend). |
+| Response | `{ ok, action, table, backend, table_prefix, physical_table, rows, count, warnings }` plus `row`/`found` (get), `exists`, `created`/`existing`/`drift` (bootstrap), `tables`/`missing` (list_tables), `skipped_duplicates` (insert), `dropped`. Rows contain exactly the data-model columns; n8n's `id`, `createdAt`, `updatedAt` are removed. |
+| Missing values | Absent or blank values are stored and returned as `null`; blank number cells (`""`) become `null`, never `0`. A real `0` stays `0`. Columns a caller does not send are not invented. |
+| Dates | Data Tables store date columns as instants and return them in UTC ISO form (`2026-12-12T12:00:00+05:00` comes back as `2026-12-12T07:00:00.000Z`; `2099-12-01` as `2099-12-01T00:00:00.000Z`). Same instant; convert to Asia/Karachi for display. Filters compare dates as instants. |
+| Idempotency | `insert` skips existing keys and reports them; `upsert` matches on the primary key; `bootstrap` creates only missing tables and reports column drift without altering tables. |
+| Errors | Invalid requests are rejected before any write. WF-00 has **no error workflow**: a failure fails the calling workflow, and the caller's error workflow (WF-99) reports it once. This also means WF-99 → WF-00 can never loop. |
+| Adding Google Sheets (Phase 5) | Add a branch on output `google_sheets` of `Route by Backend` that takes the same normalized request (`physical_table`/`sheet_tab`, `pk`, `rows`, `conditions`) and feeds `Build Response`. `Validate Request`, `Build Response` and all callers stay unchanged. |
+| Credentials | None for Data Tables. `Google Sheets (OAuth2)` only when the Sheets branch is built. |
+| Tests | Offline: `tests/workflows.test.mjs`. Live: `TEST \| WF-00 Data Access Tests` (33 cases, `test_` tables only, dropped afterwards). |
 
 ## 3. WF-99 | Error Handler (platform)
 
+**File:** `workflows/WF-99-error-handler.json` · **ID:** `Wf99ErrorHandler` · **Source:** `workflows/src/wf-99/extract-and-redact-error.js`
+
 | | |
 |---|---|
-| Trigger | **Error Trigger** (n8n calls it when a workflow that names it as its error workflow fails) |
-| Steps | `Extract Error Details` (workflow name, execution id, failed node, message, mode) → `Redact Secrets` (removes anything that looks like a key or token: `AIza…`, `ya29.…`, `EAA…`, `Bearer …`, long hex strings; truncates to 1,000 characters) → WF-00 `insert` into `error_log` (key `ERR-<execution id>`, so a repeat is ignored) |
-| Output | The `error_log` row |
-| Notes | WF-99 has no error workflow of its own, so it cannot loop. If WF-00 fails, the error still appears in the n8n executions list. |
-| Test | Run a test workflow that throws → one `error_log` row with the redacted message. |
+| Trigger | **Error Trigger** (v1). n8n calls WF-99 when a workflow whose `errorWorkflow` is `Wf99ErrorHandler` fails in an automatic or CLI run (never for manual runs), and only while WF-99 is published. |
+| Steps | `Extract and Redact Error` (Code v2) → `Log Error via WF-00` (Execute Workflow v1.4, action `insert`, table `error_log`) |
+| Row | `error_id` = `ERR-<execution id>` (trigger failures: `ERR-TRIGGER-<workflow id>-<time>`), `workflow`, `execution_id`, `failed_node`, `error_message`, `execution_mode`, `occurred_at` (Asia/Karachi). |
+| Redaction | Before storing: private keys, Google API keys and OAuth tokens, Meta tokens, `sk-`/GitHub/Slack tokens, JWTs, `Bearer`/`Basic` values, `key=`/`token=`/`password=`/`secret=`/`authorization:` values, URL query secrets, `user:password@` in URLs, long hex strings and long token-like strings, e-mail addresses and phone numbers. The stack trace is never stored. Messages are truncated to 1,000 characters. |
+| Duplicates | A second report of the same execution is skipped by WF-00 `insert`. |
+| Tests | Workflows named `TEST \| …` log into `test_error_log`. Offline: `tests/workflows.test.mjs`. Live: `TEST \| WF-99 Error Handler Test` runs `TEST \| WF-99 Failing Child` (which throws fake secrets), waits, checks the redacted row, and drops the test tables. |
+| Notes | WF-99 has no error workflow of its own, so it cannot loop. If WF-00 fails, the failure is still visible in the n8n executions list. |
 
 ## 4. WF-01 | Campaign Initialization
 
