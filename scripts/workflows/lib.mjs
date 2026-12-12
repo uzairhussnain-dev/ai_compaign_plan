@@ -12,6 +12,8 @@ import { ROOT } from '../lib/project.mjs';
 // and make re-imports update the same workflow instead of creating copies.
 export const IDS = Object.freeze({
   WF00: 'Wf00DataAccess01',
+  WF01: 'Di9njXxf9J5ODYGa', // your original WF-01 workflow, kept
+  TEST_WF01: 'WfT01CampaignTst',
   WF99: 'Wf99ErrorHandler',
   TEST_WF00: 'WfT00DataTests01',
   TEST_WF99: 'WfT99ErrorTest01',
@@ -21,6 +23,8 @@ export const IDS = Object.freeze({
 
 export const NAMES = Object.freeze({
   WF00: 'WF-00 | Data Access',
+  WF01: 'WF-01 | Campaign Initialization',
+  TEST_WF01: 'TEST | WF-01 Campaign Initialization Tests',
   WF99: 'WF-99 | Error Handler',
   TEST_WF00: 'TEST | WF-00 Data Access Tests',
   TEST_WF99: 'TEST | WF-99 Error Handler Test',
@@ -163,5 +167,35 @@ export function workflow({ id, name, description, nodes, edges, settings = {} })
     pinData: {},
     meta: { templateCredsSetupCompleted: true, generatedBy: 'scripts/build-workflows.mjs' },
     tags: [],
+  };
+}
+
+// Insert shared Code-node helpers: each "// SHARED_<NAME>" line is replaced by the file's code.
+// (A function replacement, so "$&" etc. inside the inserted code stay literal.)
+export function injectShared(node, markers) {
+  for (const [marker, relPath] of Object.entries(markers)) {
+    const line = `// ${marker}\n`;
+    if (!node.parameters.jsCode.includes(line)) throw new Error(`${node.name}: marker ${marker} missing`);
+    const code = readCode(relPath);
+    node.parameters.jsCode = node.parameters.jsCode.replace(line, () => code);
+  }
+  return node;
+}
+
+// Execute Workflow node that calls WF-00 with the shared request contract.
+export function executeWf00(name, position, values, extra = {}, mode = 'once') {
+  return {
+    name,
+    type: 'n8n-nodes-base.executeWorkflow',
+    typeVersion: 1.4,
+    position,
+    parameters: {
+      source: 'database',
+      workflowId: workflowRef(IDS.WF00, NAMES.WF00),
+      workflowInputs: callWf00(values),
+      mode,
+      options: { waitForSubWorkflow: true },
+    },
+    ...extra,
   };
 }

@@ -1,0 +1,861 @@
+{
+  "id": "Di9njXxf9J5ODYGa",
+  "name": "WF-01 | Campaign Initialization",
+  "description": "Validates brand/campaign/settings config, creates the deterministic campaign_id, ensures the tables exist, stores the campaign and brand settings once (a re-run is reported as already_initialized and writes nothing), and logs the run.",
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "5358fcb8-39b3-4643-a037-567e7a8f2044",
+      "name": "Start Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "start_date",
+              "type": "string"
+            },
+            {
+              "name": "campaign_name",
+              "type": "string"
+            },
+            {
+              "name": "table_prefix",
+              "type": "string"
+            },
+            {
+              "name": "overrides",
+              "type": "any"
+            }
+          ]
+        }
+      },
+      "id": "cd76e3cd-d53e-4b42-a45a-b53f41141b36",
+      "name": "Receive Run Request",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/home/node/.n8n-files/config/{brand,campaign,settings,data-model,schemas/brand.schema,schemas/campaign.schema,schemas/settings.schema}.json",
+        "options": {}
+      },
+      "id": "f87b1d8e-ff25-403f-a8ac-93545f698b93",
+      "name": "Read Config Files",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        100
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "binaryPropertyName": "data",
+        "destinationKey": "data",
+        "options": {}
+      },
+      "id": "f2ec3759-f338-4a1b-adff-199e911095f7",
+      "name": "Parse Config JSON",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-01 | Validate Campaign Config\n// Reads brand.json, campaign.json, settings.json (+ their JSON Schemas and the data model),\n// applies the run input, validates everything, and prepares the rows to store.\n// Nothing is written unless this node reports valid:true.\n// SHA-256 in plain JavaScript (Code nodes on this instance cannot load node:crypto).\n// Used for deterministic IDs and config hashes, not for security. Tested against node:crypto.\nfunction sha256Hex(message) {\n  const K = [\n    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,\n    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,\n    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,\n    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,\n    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,\n    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,\n  ];\n  // UTF-8 encode\n  const bytes = [];\n  for (let i = 0; i < message.length; i++) {\n    let c = message.charCodeAt(i);\n    if (c >= 0xd800 && c <= 0xdbff && i + 1 < message.length) {\n      const d = message.charCodeAt(i + 1);\n      if (d >= 0xdc00 && d <= 0xdfff) {\n        c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00);\n        i++;\n      }\n    }\n    if (c < 0x80) bytes.push(c);\n    else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 63));\n    else if (c < 0x10000) bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));\n    else bytes.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));\n  }\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while (bytes.length % 64 !== 56) bytes.push(0);\n  const hi = Math.floor(bitLen / 0x100000000);\n  const lo = bitLen >>> 0;\n  bytes.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255, (lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);\n  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];\n  const W = new Array(64);\n  const rotr = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let off = 0; off < bytes.length; off += 64) {\n    for (let t = 0; t < 16; t++) {\n      W[t] = ((bytes[off + 4 * t] << 24) | (bytes[off + 4 * t + 1] << 16) | (bytes[off + 4 * t + 2] << 8) | bytes[off + 4 * t + 3]) >>> 0;\n    }\n    for (let t = 16; t < 64; t++) {\n      const s0 = rotr(W[t - 15], 7) ^ rotr(W[t - 15], 18) ^ (W[t - 15] >>> 3);\n      const s1 = rotr(W[t - 2], 17) ^ rotr(W[t - 2], 19) ^ (W[t - 2] >>> 10);\n      W[t] = (W[t - 16] + s0 + W[t - 7] + s1) >>> 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);\n      const ch = (e & f) ^ (~e & g);\n      const t1 = (h + S1 + ch + K[t] + W[t]) >>> 0;\n      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);\n      const maj = (a & b) ^ (a & c) ^ (b & c);\n      const t2 = (S0 + maj) >>> 0;\n      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;\n    }\n    H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;\n    H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;\n  }\n  return H.map((x) => x.toString(16).padStart(8, '0')).join('');\n}\n// JSON with sorted keys, so the same config always gives the same hash.\nfunction stableStringify(v) {\n  if (Array.isArray(v)) return `[${v.map(stableStringify).join(',')}]`;\n  if (v && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stableStringify(v[k])}`).join(',')}}`;\n  return JSON.stringify(v);\n}\n// Minimal JSON Schema (2020-12) checker for the keywords used in config/schemas/:\n// type, const, enum, required, properties, additionalProperties, items, minItems,\n// minLength, maxLength, pattern, minimum, maximum, exclusiveMinimum, not, if/then.\n// Returns readable errors like 'campaign.json: budget_total must be <= 2000'.\nfunction schemaErrors(schema, value, label) {\n  const out = [];\n  const typeOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);\n  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);\n  const fmt = (v) => (typeof v === 'string' ? `\"${v}\"` : JSON.stringify(v));\n  function check(s, v, path) {\n    if (!s || typeof s !== 'object') return;\n    const at = path || '(root)';\n    if (s.type !== undefined) {\n      const types = [].concat(s.type);\n      const t = typeOf(v);\n      const ok = types.some((x) => x === t || (x === 'integer' && Number.isInteger(v)) || (x === 'number' && t === 'number'));\n      if (!ok) {\n        out.push(`${label}: ${at} must be ${types.join(' or ')} (got ${t})`);\n        return;\n      }\n    }\n    if (s.const !== undefined && !same(s.const, v)) out.push(`${label}: ${at} must be ${fmt(s.const)} (got ${fmt(v)})`);\n    if (s.enum && !s.enum.some((e) => same(e, v))) out.push(`${label}: ${at} must be one of ${s.enum.map(fmt).join(', ')} (got ${fmt(v)})`);\n    if (typeof v === 'string') {\n      if (s.minLength !== undefined && v.length < s.minLength) out.push(`${label}: ${at} must have at least ${s.minLength} characters`);\n      if (s.maxLength !== undefined && v.length > s.maxLength) out.push(`${label}: ${at} must have at most ${s.maxLength} characters`);\n      if (s.pattern !== undefined && !new RegExp(s.pattern, 'u').test(v)) out.push(`${label}: ${at} has an invalid format`);\n    }\n    if (typeof v === 'number') {\n      if (s.minimum !== undefined && v < s.minimum) out.push(`${label}: ${at} must be >= ${s.minimum}`);\n      if (s.maximum !== undefined && v > s.maximum) out.push(`${label}: ${at} must be <= ${s.maximum}`);\n      if (s.exclusiveMinimum !== undefined && v <= s.exclusiveMinimum) out.push(`${label}: ${at} must be > ${s.exclusiveMinimum}`);\n    }\n    if (Array.isArray(v)) {\n      if (s.minItems !== undefined && v.length < s.minItems) out.push(`${label}: ${at} must have at least ${s.minItems} item(s)`);\n      if (s.items) v.forEach((x, i) => check(s.items, x, `${path}[${i}]`));\n    }\n    if (v && typeof v === 'object' && !Array.isArray(v)) {\n      for (const r of s.required || []) if (!(r in v)) out.push(`${label}: ${path ? path + '.' : ''}${r} is required`);\n      const props = s.properties || {};\n      for (const [k, sub] of Object.entries(props)) if (k in v) check(sub, v[k], path ? `${path}.${k}` : k);\n      if (s.additionalProperties !== undefined) {\n        for (const k of Object.keys(v)) {\n          if (k in props) continue;\n          if (s.additionalProperties === false) out.push(`${label}: ${path ? path + '.' : ''}${k} is not allowed`);\n          else check(s.additionalProperties, v[k], path ? `${path}.${k}` : k);\n        }\n      }\n    }\n    if (s.not) {\n      const before = out.length;\n      check(s.not, v, path);\n      const failedInner = out.length > before;\n      out.length = before;\n      if (!failedInner) out.push(`${label}: ${at} has a forbidden value ${fmt(v)}`);\n    }\n    if (s.if) {\n      const before = out.length;\n      check(s.if, v, path);\n      const ifFailed = out.length > before;\n      out.length = before;\n      if (!ifFailed && s.then) check(s.then, v, path);\n    }\n  }\n  check(schema, value, '');\n  return out;\n}\nconst EXPERIMENT = { duration_days: 5, budget_cap_pkr: 2000, objective: 'awareness_engagement', currency: 'PKR', platform: 'instagram' };\nconst TEST_PREFIX = 'test_';\nconst errors = [];\nconst warnings = [];\nconst isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);\nconst blank = (v) => v === null || v === undefined || (typeof v === 'string' && v.trim() === '');\n\n// Asia/Karachi is UTC+5 all year.\nconst PKT_MS = 5 * 3600 * 1000;\nconst nowPk = () => new Date(Date.now() + PKT_MS).toISOString().replace('Z', '+05:00');\nconst todayPk = () => new Date(Date.now() + PKT_MS).toISOString().slice(0, 10);\nfunction addDays(ymd, days) {\n  const d = new Date(`${ymd}T00:00:00Z`);\n  d.setUTCDate(d.getUTCDate() + days);\n  return d.toISOString().slice(0, 10);\n}\nfunction realDate(ymd) {\n  if (typeof ymd !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(ymd)) return false;\n  const d = new Date(`${ymd}T00:00:00Z`);\n  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === ymd;\n}\n\n// ---------------------------------------------------------------- inputs\nconst parsed = $input.all().map((i) => (i.json && i.json.data !== undefined ? i.json.data : i.json));\nconst bySchemaId = (id) => parsed.find((x) => isObj(x) && x.$id === id);\nconst configs = parsed.filter((x) => isObj(x) && !x.$id);\nconst schemas = { brand: bySchemaId('brand.schema.json'), campaign: bySchemaId('campaign.schema.json'), settings: bySchemaId('settings.schema.json') };\nconst model = configs.find((x) => Array.isArray(x.tables));\nconst settings = configs.find((x) => isObj(x.data) && isObj(x.ai));\nconst campaignFile = configs.find((x) => typeof x.campaign_name === 'string' && isObj(x.guardrails));\nconst brand = configs.find((x) => Array.isArray(x.services) && isObj(x.visual));\nfor (const [name, v] of Object.entries({ 'brand.json': brand, 'campaign.json': campaignFile, 'settings.json': settings, 'data-model.json': model })) {\n  if (!v) errors.push(`config/${name} could not be read`);\n}\nfor (const [name, v] of Object.entries(schemas)) if (!v) errors.push(`config/schemas/${name}.schema.json could not be read`);\n\nlet run = {};\ntry {\n  if ($('Receive Run Request').isExecuted) run = $('Receive Run Request').first().json || {};\n} catch (e) {\n  run = {};\n}\nconst fail = (prefix) => [{ json: { valid: false, errors, warnings, table_prefix: prefix ?? null } }];\nif (errors.length) return fail(null);\n\nconst prefix = blank(run.table_prefix) ? settings.data.table_prefix : run.table_prefix;\nif (typeof prefix !== 'string' || !/^[a-z][a-z0-9]{0,19}_$/.test(prefix)) {\n  errors.push(`table_prefix \"${prefix}\" is invalid`);\n  return fail(null);\n}\nlet overrides = {};\nif (!blank(run.overrides)) {\n  if (!isObj(run.overrides)) errors.push('overrides must be an object');\n  else if (prefix !== TEST_PREFIX) errors.push(`overrides are only allowed with table_prefix \"${TEST_PREFIX}\" (tests); campaign runs read config/campaign.json`);\n  else overrides = run.overrides;\n}\nconst campaign = { ...campaignFile, ...overrides };\nif (!blank(run.start_date)) campaign.start_date = String(run.start_date).trim();\nif (!blank(run.campaign_name)) campaign.campaign_name = String(run.campaign_name).trim();\n\n// ---------------------------------------------------------------- schema rules\nerrors.push(...schemaErrors(schemas.brand, brand, 'brand.json'));\nerrors.push(...schemaErrors(schemas.campaign, campaign, 'campaign.json'));\nerrors.push(...schemaErrors(schemas.settings, settings, 'settings.json'));\n\n// ---------------------------------------------------------------- campaign rules\nif (blank(campaign.start_date)) {\n  errors.push('start_date is required: set it in config/campaign.json or pass start_date when running WF-01');\n} else if (!realDate(campaign.start_date)) {\n  errors.push(`start_date \"${campaign.start_date}\" is not a real date (YYYY-MM-DD)`);\n} else if (campaign.start_date < todayPk()) {\n  errors.push(`start_date ${campaign.start_date} is in the past (today in Asia/Karachi is ${todayPk()})`);\n}\nconst cap = Math.min(EXPERIMENT.budget_cap_pkr, Number(settings.ads && settings.ads.budget_cap), Number(campaign.guardrails && campaign.guardrails.max_total_spend));\nif (typeof campaign.budget_total === 'number' && campaign.budget_total > cap) errors.push(`budget_total exceeds cap ${cap} (got ${campaign.budget_total})`);\nif (campaign.duration_days !== EXPERIMENT.duration_days) errors.push(`duration_days must be ${EXPERIMENT.duration_days} for this experiment (got ${campaign.duration_days})`);\nif (campaign.objective !== EXPERIMENT.objective) errors.push(`objective must be ${EXPERIMENT.objective}`);\nif (campaign.currency !== EXPERIMENT.currency) errors.push(`currency must be ${EXPERIMENT.currency}`);\nif (campaign.platform !== EXPERIMENT.platform) errors.push(`platform must be ${EXPERIMENT.platform}`);\nif (typeof campaign.budget_total === 'number' && Number.isInteger(campaign.duration_days) && campaign.duration_days > 0) {\n  const expectedDaily = Math.floor(campaign.budget_total / campaign.duration_days);\n  if (campaign.budget_daily !== expectedDaily) errors.push(`budget_daily must be budget_total / duration_days rounded down = ${expectedDaily} (got ${campaign.budget_daily})`);\n}\nif (!campaign.guardrails || campaign.guardrails.fabricated_results_allowed !== false) errors.push('guardrails.fabricated_results_allowed must be false');\nif (campaign.brand_name !== brand.brand_name) errors.push(`campaign brand_name \"${campaign.brand_name}\" does not match brand.json \"${brand.brand_name}\"`);\nif (settings.publishing && settings.publishing.auto_publish !== false) errors.push('settings.publishing.auto_publish must be false');\nif (settings.publishing && settings.publishing.require_approval !== true) errors.push('settings.publishing.require_approval must be true');\nif (settings.ads && settings.ads.auto_launch !== false) errors.push('settings.ads.auto_launch must be false');\nif (brand.brand_name === 'BRAND_NAME_PLACEHOLDER') warnings.push('brand name is still BRAND_NAME_PLACEHOLDER; choose a name before publishing anything');\n\n// Data-model constraints for the campaign row (enums are checked again by WF-00).\nconst campaignTable = model.tables.find((t) => t.key === 'campaigns');\nfor (const col of campaignTable.columns) {\n  if (col.enum && campaign[col.name] !== undefined && !col.enum.includes(campaign[col.name])) {\n    errors.push(`campaign.json: ${col.name} \"${campaign[col.name]}\" is not allowed by the data model (${col.enum.join(', ')})`);\n  }\n}\nif (errors.length) return fail(prefix);\n\n// ---------------------------------------------------------------- derived values\nconst normName = campaign.campaign_name.trim().replace(/\\s+/g, ' ').toLowerCase();\nconst idHash = sha256Hex([normName, campaign.start_date, campaign.platform, campaign.country].join('|')).slice(0, 8);\nconst campaignId = `CMP-${campaign.start_date.replace(/-/g, '')}-${idHash}`;\nconst endDate = addDays(campaign.start_date, campaign.duration_days - 1);\nconst configForHash = {\n  campaign_name: campaign.campaign_name,\n  brand_name: campaign.brand_name,\n  niche: campaign.niche,\n  platform: campaign.platform,\n  country: campaign.country,\n  target_audience: campaign.target_audience,\n  objective: campaign.objective,\n  start_date: campaign.start_date,\n  duration_days: campaign.duration_days,\n  budget_total: campaign.budget_total,\n  budget_daily: campaign.budget_daily,\n  currency: campaign.currency,\n};\nconst configHash = sha256Hex(stableStringify(configForHash));\nconst now = nowPk();\n\nconst campaignRow = {\n  campaign_id: campaignId,\n  campaign_name: campaign.campaign_name,\n  brand_name: campaign.brand_name,\n  niche: campaign.niche,\n  platform: campaign.platform,\n  country: campaign.country,\n  target_audience: JSON.stringify(campaign.target_audience),\n  objective: campaign.objective,\n  start_date: campaign.start_date,\n  end_date: endDate,\n  duration_days: campaign.duration_days,\n  budget_total: campaign.budget_total,\n  budget_daily: campaign.budget_daily,\n  currency: campaign.currency,\n  status: 'initialized',\n  config_hash: configHash,\n  created_at: now,\n  updated_at: now,\n};\n\n// brand.json flattened to dot paths; arrays and null are stored as JSON text.\nconst brandRows = [];\n(function flatten(obj, path) {\n  for (const [k, v] of Object.entries(obj)) {\n    const key = path ? `${path}.${k}` : k;\n    if (isObj(v)) flatten(v, key);\n    else {\n      const t = v === null || Array.isArray(v) ? 'json' : typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'boolean' : 'string';\n      brandRows.push({ setting_key: key, setting_value: t === 'json' ? JSON.stringify(v) : String(v), value_type: t, source: 'config_file', updated_at: now });\n    }\n  }\n})(brand, '');\n\nreturn [\n  {\n    json: {\n      valid: true,\n      errors: [],\n      warnings,\n      table_prefix: prefix,\n      campaign_id: campaignId,\n      start_date: campaign.start_date,\n      end_date: endDate,\n      config_hash: configHash,\n      campaign_row: campaignRow,\n      brand_rows: brandRows,\n      run_input: { start_date: run.start_date ?? null, campaign_name: run.campaign_name ?? null, table_prefix: run.table_prefix ?? null, overrides_used: Object.keys(overrides) },\n    },\n  },\n];\n"
+      },
+      "id": "95cf4fbb-d988-49d3-ab65-e271066a3b52",
+      "name": "Validate Campaign Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "is-config-valid-",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "b16e64d1-2100-4c0a-a4ab-a2aab56ec456",
+      "name": "Is Config Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        960,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ ($json.table_prefix === 'test_' ? '[table_prefix:test_] ' : '') + 'WF-01 rejected the campaign config: ' + $json.errors.join('; ') }}"
+      },
+      "id": "7244800e-89d0-47fe-aa32-b66b41c9ff6a",
+      "name": "Reject Invalid Config",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "bootstrap",
+            "table": "={{ null }}",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: $('Validate Campaign Config').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "b57fe48e-5418-4639-ab7d-53330a2adb36",
+      "name": "Ensure Tables Exist",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "exists",
+            "table": "campaigns",
+            "payload": "={{ null }}",
+            "filter": "={{ { campaign_id: $('Validate Campaign Config').first().json.campaign_id } }}",
+            "options": "={{ { table_prefix: $('Validate Campaign Config').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "daec81bd-303c-4d01-ae95-30561e17dec0",
+      "name": "Check Campaign Exists",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "already-initialized-",
+              "leftValue": "={{ $json.exists === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "4479c0a9-5ba6-49a1-a7bc-ec436a9ef14c",
+      "name": "Already Initialized?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "log",
+            "table": "={{ null }}",
+            "payload": "={{ { workflow: $workflow.name, execution_id: String($execution.id), level: 'info', event: 'skipped_duplicate', entity_id: $('Validate Campaign Config').first().json.campaign_id, message: 'Campaign already initialized; nothing written' } }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: $('Validate Campaign Config').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "11308a8a-fd4f-4727-a9cc-3d014e631828",
+      "name": "Log Duplicate Prevented",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1920,
+        -150
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "insert",
+            "table": "campaigns",
+            "payload": "={{ $('Validate Campaign Config').first().json.campaign_row }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: $('Validate Campaign Config').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "0bdb34c4-2b3a-4434-aab7-2b14eb8b5362",
+      "name": "Insert Campaign",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1920,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "upsert",
+            "table": "brand_settings",
+            "payload": "={{ $('Validate Campaign Config').first().json.brand_rows }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: $('Validate Campaign Config').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "0c0939e3-91c3-401e-a04c-614bb29c26b1",
+      "name": "Upsert Brand Settings",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2160,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "log",
+            "table": "={{ null }}",
+            "payload": "={{ { workflow: $workflow.name, execution_id: String($execution.id), level: 'info', event: 'campaign_initialized', entity_id: $('Validate Campaign Config').first().json.campaign_id, message: 'Campaign created: ' + $('Validate Campaign Config').first().json.campaign_row.start_date + ' to ' + $('Validate Campaign Config').first().json.campaign_row.end_date + ', PKR ' + $('Validate Campaign Config').first().json.campaign_row.budget_total + '; ' + $('Upsert Brand Settings').first().json.count + ' brand settings saved' + ($('Validate Campaign Config').first().json.warnings.length ? '; warnings: ' + $('Validate Campaign Config').first().json.warnings.join(' | ') : '') } }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: $('Validate Campaign Config').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "e9baf66f-e531-4841-ad88-3cc421df0c67",
+      "name": "Log Campaign Created",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2400,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-01 | Build Run Result\n// One summary item: { ok, workflow, status, duplicate_prevented, ids, counts, warnings, ... }.\nconst vc = $('Validate Campaign Config').first().json;\nconst ran = (name) => {\n  try {\n    return $(name).isExecuted;\n  } catch (e) {\n    return false;\n  }\n};\nconst insert = ran('Insert Campaign') ? $('Insert Campaign').first().json : null;\nconst created = !!insert && insert.count === 1;\nconst brand = created && ran('Upsert Brand Settings') ? $('Upsert Brand Settings').first().json : null;\nconst bootstrap = $('Ensure Tables Exist').first().json;\nconst row = vc.campaign_row;\nreturn [\n  {\n    json: {\n      ok: true,\n      workflow: $workflow.name,\n      status: created ? 'created' : 'already_initialized',\n      duplicate_prevented: !created,\n      message: created\n        ? `Campaign ${vc.campaign_id} created (${row.start_date} to ${row.end_date}, PKR ${row.budget_total}, PKR ${row.budget_daily}/day)`\n        : `Campaign ${vc.campaign_id} already exists; nothing was written`,\n      campaign_id: vc.campaign_id,\n      campaign_name: row.campaign_name,\n      start_date: row.start_date,\n      end_date: row.end_date,\n      duration_days: row.duration_days,\n      budget_total: row.budget_total,\n      budget_daily: row.budget_daily,\n      currency: row.currency,\n      config_hash: vc.config_hash,\n      created_at_pkt: created ? row.created_at : null,\n      table_prefix: vc.table_prefix,\n      ids: { campaign_id: vc.campaign_id },\n      counts: {\n        tables_created: (bootstrap.created || []).length,\n        campaigns_inserted: created ? 1 : 0,\n        brand_settings_upserted: brand ? brand.count : 0,\n      },\n      warnings: vc.warnings,\n    },\n  },\n];\n"
+      },
+      "id": "42295eba-3e33-490d-a2b4-9faacd70e94a",
+      "name": "Build Run Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Start Manually": {
+      "main": [
+        [
+          {
+            "node": "Read Config Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive Run Request": {
+      "main": [
+        [
+          {
+            "node": "Read Config Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Config Files": {
+      "main": [
+        [
+          {
+            "node": "Parse Config JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Config JSON": {
+      "main": [
+        [
+          {
+            "node": "Validate Campaign Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Campaign Config": {
+      "main": [
+        [
+          {
+            "node": "Is Config Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Config Valid?": {
+      "main": [
+        [
+          {
+            "node": "Ensure Tables Exist",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Invalid Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure Tables Exist": {
+      "main": [
+        [
+          {
+            "node": "Check Campaign Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Campaign Exists": {
+      "main": [
+        [
+          {
+            "node": "Already Initialized?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already Initialized?": {
+      "main": [
+        [
+          {
+            "node": "Log Duplicate Prevented",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Duplicate Prevented": {
+      "main": [
+        [
+          {
+            "node": "Build Run Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Campaign": {
+      "main": [
+        [
+          {
+            "node": "Upsert Brand Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Brand Settings": {
+      "main": [
+        [
+          {
+            "node": "Log Campaign Created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Campaign Created": {
+      "main": [
+        [
+          {
+            "node": "Build Run Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": false,
+    "callerPolicy": "workflowsFromSameOwner",
+    "timezone": "Asia/Karachi",
+    "errorWorkflow": "Wf99ErrorHandler"
+  },
+  "staticData": null,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "generatedBy": "scripts/build-workflows.mjs"
+  },
+  "tags": []
+}

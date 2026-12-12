@@ -1,6 +1,6 @@
 // Test harness workflows (inactive, named "TEST | ..."), run with `n8n execute` by
 // scripts/test-workflows.sh. They use test_ tables only and drop them afterwards.
-import { IDS, NAMES, callWf00, codeNode, readCode, switchRules, workflow, workflowRef } from './lib.mjs';
+import { IDS, NAMES, callWf00, codeNode, readCode, switchRules, workflow, workflowInputs, workflowRef } from './lib.mjs';
 
 const SRC = 'tests/workflows/src';
 const FAKE = readCode(`${SRC}/wf99-fake-secrets.js`);
@@ -144,6 +144,70 @@ export const testWf99 = workflow({
   ],
 });
 
+const T01 = "={{ { table_prefix: 'test_' } }}";
+const listTest = (name, position, table, filter) =>
+  callWf00Node(name, position, { action: 'list', table, filter, options: "={{ { table_prefix: 'test_', limit: 1000 } }}" }, { onError: 'continueRegularOutput' });
+
+export const testWf01 = workflow({
+  id: IDS.TEST_WF01,
+  name: NAMES.TEST_WF01,
+  description: 'Runs WF-01 eight times (create, duplicate, five invalid configs, a second campaign) on test_ tables, checks responses, stored rows, execution log and WF-99 error log, then drops the test tables.',
+  nodes: [
+    manualTrigger('Start Tests'),
+    runnerTrigger(),
+    callWf00Node('Drop Old Test Tables', [240, 0], { action: 'drop_test_tables', options: T01 }, { onError: 'continueRegularOutput' }),
+    codeNode('Build Test Cases', `${SRC}/wf01-build-cases.js`, [480, 0]),
+    {
+      name: 'Run WF-01',
+      type: 'n8n-nodes-base.executeWorkflow',
+      typeVersion: 1.4,
+      position: [720, 0],
+      parameters: {
+        source: 'database',
+        workflowId: workflowRef(IDS.WF01, NAMES.WF01),
+        workflowInputs: workflowInputs([
+          { name: 'start_date', type: 'string', value: '={{ $json.start_date }}' },
+          { name: 'campaign_name', type: 'string', value: '={{ $json.campaign_name }}' },
+          { name: 'table_prefix', type: 'string', value: '={{ $json.table_prefix }}' },
+          { name: 'overrides', type: 'any', value: '={{ $json.overrides }}' },
+        ]),
+        mode: 'each',
+        options: { waitForSubWorkflow: true },
+      },
+      onError: 'continueRegularOutput',
+    },
+    {
+      name: 'Wait For Error Handler',
+      type: 'n8n-nodes-base.wait',
+      typeVersion: 1.2,
+      position: [960, 0],
+      executeOnce: true,
+      parameters: { resume: 'timeInterval', amount: 15, unit: 'seconds' },
+    },
+    { ...listTest('Read Campaigns', [1200, 0], 'campaigns'), executeOnce: true },
+    { ...listTest('Read Brand Settings', [1440, 0], 'brand_settings'), executeOnce: true },
+    { ...listTest('Read Execution Log', [1680, 0], 'execution_log', "={{ { workflow: 'WF-01 | Campaign Initialization' } }}"), executeOnce: true },
+    { ...listTest('Read Error Log', [1920, 0], 'error_log', "={{ { workflow: 'WF-01 | Campaign Initialization' } }}"), executeOnce: true },
+    codeNode('Check Results', `${SRC}/wf01-check-results.js`, [2160, 0]),
+    callWf00Node('Drop Test Tables', [2400, 0], { action: 'drop_test_tables', options: T01 }, { onError: 'continueRegularOutput' }),
+    codeNode('Report Result', `${SRC}/wf01-report-result.js`, [2640, 0]),
+  ],
+  edges: [
+    ['Start Tests', 'Drop Old Test Tables'],
+    ['Receive Runner Call', 'Drop Old Test Tables'],
+    ['Drop Old Test Tables', 'Build Test Cases'],
+    ['Build Test Cases', 'Run WF-01'],
+    ['Run WF-01', 'Wait For Error Handler'],
+    ['Wait For Error Handler', 'Read Campaigns'],
+    ['Read Campaigns', 'Read Brand Settings'],
+    ['Read Brand Settings', 'Read Execution Log'],
+    ['Read Execution Log', 'Read Error Log'],
+    ['Read Error Log', 'Check Results'],
+    ['Check Results', 'Drop Test Tables'],
+    ['Drop Test Tables', 'Report Result'],
+  ],
+});
+
 // Webhook entry point for scripts/test-workflows.sh. Accepts requests from inside the
 // n8n container only (IP allow-list 127.0.0.1/::1; n8n itself listens on 127.0.0.1).
 // It is published only while the tests run, then unpublished again.
@@ -151,7 +215,7 @@ export const RUNNER_PATH = 'insta-tests-e2c49bf9-e88e-4328-9d2f-bb5245318d15';
 export const testRunner = workflow({
   id: IDS.TEST_RUNNER,
   name: NAMES.TEST_RUNNER,
-  description: 'Starts the TEST harnesses inside the n8n server. POST {"suite":"ping"|"wf00"|"wf99"}. Localhost only; published only during npm run test:workflows.',
+  description: 'Starts the TEST harnesses inside the n8n server. POST {"suite":"ping"|"wf00"|"wf99"|"wf01"}. Localhost only; published only during npm run test:workflows.',
   nodes: [
     {
       name: 'Receive Test Request',
@@ -173,16 +237,18 @@ export const testRunner = workflow({
       type: 'n8n-nodes-base.switch',
       typeVersion: 3.5,
       position: [240, 0],
-      parameters: switchRules('={{ $json.body.suite }}', ['ping', 'wf00', 'wf99']),
+      parameters: switchRules('={{ $json.body.suite }}', ['ping', 'wf00', 'wf99', 'wf01']),
     },
     codeNode('Answer Ping', `${SRC}/runner-answer-ping.js`, [480, -200]),
     callHarness('Run WF-00 Suite', [480, 0], IDS.TEST_WF00, NAMES.TEST_WF00),
     callHarness('Run WF-99 Suite', [480, 200], IDS.TEST_WF99, NAMES.TEST_WF99),
+    callHarness('Run WF-01 Suite', [480, 400], IDS.TEST_WF01, NAMES.TEST_WF01),
   ],
   edges: [
     ['Receive Test Request', 'Choose Suite'],
     ['Choose Suite', 'Answer Ping', 0],
     ['Choose Suite', 'Run WF-00 Suite', 1],
     ['Choose Suite', 'Run WF-99 Suite', 2],
+    ['Choose Suite', 'Run WF-01 Suite', 3],
   ],
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Live workflow tests inside the n8n server.
-#   bash scripts/test-workflows.sh            # WF-00 suite, then the WF-99 end-to-end test
-#   bash scripts/test-workflows.sh wf00|wf99  # one suite
+#   bash scripts/test-workflows.sh            # WF-00, WF-99 and WF-01 suites
+#   bash scripts/test-workflows.sh wf00|wf99|wf01  # one or more suites
 #
 # Why it works this way (n8n 3.5.6):
 #   - `n8n execute` (CLI) cannot load the Data Table module, so tests must run in the server.
@@ -17,9 +17,9 @@ CONTAINER="${N8N_CONTAINER:-insta-campaign-n8n}"
 RUNNER_PATH=$(node -e 'const w=require("./tests/workflows/TEST-live-test-runner.json");console.log(w.nodes.find(n=>n.type==="n8n-nodes-base.webhook").parameters.path)')
 URL="http://127.0.0.1:5678/webhook/$RUNNER_PATH"
 # Publish order matters: n8n refuses to publish a workflow whose sub-workflows are unpublished.
-ORDER=(Wf00DataAccess01 Wf99ErrorHandler WfT99FailChild01 WfT00DataTests01 WfT99ErrorTest01 WfTLiveRunner001)
+ORDER=(Wf00DataAccess01 Wf99ErrorHandler Di9njXxf9J5ODYGa WfT99FailChild01 WfT00DataTests01 WfT99ErrorTest01 WfT01CampaignTst WfTLiveRunner001)
 suites=("$@")
-[ ${#suites[@]} -eq 0 ] && suites=(wf00 wf99)
+[ ${#suites[@]} -eq 0 ] && suites=(wf00 wf99 wf01)
 
 n8n_cli() { docker exec "$CONTAINER" n8n "$@" 2>&1 | grep -v -E 'license SDK|^\s*$' || true; }
 published() { docker exec "$CONTAINER" n8n list:workflow --active=true 2>/dev/null | cut -d'|' -f1; }

@@ -14,7 +14,7 @@ campaign** aimed at small businesses and startups in Pakistan.
 | Infra | Docker + n8n 3.5.6 (SQLite, 127.0.0.1 only) | Done (2026-12-12) |
 | 1 | Inspection | Done |
 | 2 | Architecture, data model, config, templates, rendering, docs, Git | Done (2026-12-12) |
-| 3 | Build WF-00..08 + WF-99 as importable JSON | **In progress:** WF-00 Data Access and WF-99 Error Handler built, imported inactive, tested (see `docs/TESTING.md`); WF-01..08 not started |
+| 3 | Build WF-00..08 + WF-99 as importable JSON | **In progress:** WF-00 Data Access, WF-99 Error Handler and WF-01 Campaign Initialization built, imported inactive and tested (see `docs/TESTING.md`); WF-02..08 not started |
 | 4 | Validation and tests of the workflows | Not started |
 | 5 | Integration setup (Gemini, Google, Meta) | Not started |
 | 6 | Final report | Not started |

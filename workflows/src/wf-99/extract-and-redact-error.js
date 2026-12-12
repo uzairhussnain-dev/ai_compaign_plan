@@ -77,7 +77,10 @@ const row = {
   occurred_at: occurredAt,
 };
 
-// Workflows named "TEST | ..." log into the test_ tables, so tests never touch campaign data.
-const tablePrefix = /^TEST \|/.test(workflowName) ? 'test_' : null;
+// Test runs log into the test_ tables, so tests never touch campaign data: workflows named
+// "TEST | ...", and errors a workflow tagged "[table_prefix:test_]" because it ran on test_ tables.
+const TEST_TAG = '[table_prefix:test_]';
+const tablePrefix = /^TEST \|/.test(workflowName) || rawMessage.includes(TEST_TAG) ? 'test_' : null;
+row.error_message = row.error_message.replace(TEST_TAG, '').trim();
 
 return [{ json: { row, options: tablePrefix ? { table_prefix: tablePrefix } : {} } }];

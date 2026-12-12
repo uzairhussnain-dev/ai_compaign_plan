@@ -5,7 +5,8 @@ Specification for the ten n8n workflows.
 | Workflow | Status |
 |---|---|
 | WF-00 Data Access, WF-99 Error Handler | **Built (Phase 3)**: `workflows/WF-00-data-access.json`, `workflows/WF-99-error-handler.json`, imported inactive |
-| WF-01 … WF-08 | Designed, not yet built |
+| WF-01 Campaign Initialization | **Built (Phase 3)**: `workflows/WF-01-campaign-initialization.json`, imported inactive into your original ID `Di9njXxf9J5ODYGa` |
+| WF-02 … WF-08 | Designed, not yet built |
 
 The JSON is generated: Code-node JavaScript lives in `workflows/src/`, node layout in `scripts/workflows/*.mjs`, and `npm run build:workflows` writes the JSON (`--check` fails if it drifts). Do not hand-edit the JSON; edit the sources and rebuild.
 
@@ -81,16 +82,20 @@ These are copied into the Code nodes that need them (Code nodes cannot import pr
 
 ## 4. WF-01 | Campaign Initialization
 
+**File:** `workflows/WF-01-campaign-initialization.json` · **ID:** `Di9njXxf9J5ODYGa` (your original workflow; the empty original is backed up in `backups/pre-phase3-wf01-…` and `backups/pre-wf01-build-…`) · **Sources:** `workflows/src/wf-01/`, `workflows/src/_shared/`, `scripts/workflows/wf-01-campaign-initialization.mjs`
+
 | | |
 |---|---|
-| Triggers | Manual (reads `config/campaign.json` + `config/brand.json`), Form Trigger ("Initialize campaign": start date and an optional name override), Execute Workflow Trigger |
-| Input | Campaign fields as in `config/campaign.json`. `start_date` is required at run time (the file has `null` until you choose a date). |
-| Steps | `Load Brand & Campaign Config` → `Merge Run Input` → `Validate Campaign Input` (all required fields; `platform=instagram`; `objective=awareness_engagement`; `currency=PKR`; `0 < budget_total ≤ settings.ads.budget_cap`; duration 1–30; start date not in the past; brand name present, a warning if it is still the placeholder) → `Compute Campaign ID & Hash` → WF-00 `bootstrap` → WF-00 `exists campaigns` → **IF exists** → `Return Already Initialized` / else WF-00 `insert campaigns` + `upsert brand_settings` (flattened brand.json) → `Log Event` → `Build Response` |
-| Output | `{ ok:true, status:"created" \| "already_initialized", campaign_id, start_date, end_date, budget_daily, warnings }` |
-| Idempotency | `campaign_id` is deterministic; a second run returns `already_initialized` and writes nothing. |
-| Test input | `{ start_date:"2026-12-15", table_prefix:"test_" }` |
-| Expected | First run → `created`, campaign_id `CMP-20261215-<hash>`, end_date `2026-12-19`, budget_daily 400. Second run → `already_initialized`. `budget_total: 2500` → error "budget_total exceeds cap 2000". |
-| Your existing WF-01 | Imported **into your existing empty workflow** (id `Di9njXxf9J5ODYGa`, same name). The original is backed up in `backups/pre-phase2-…/`. |
+| Triggers | **Manual Trigger** (`Start Manually`: config files only, prefix `mkt_`) and **Execute Workflow Trigger** (`Receive Run Request`) with inputs `start_date`, `campaign_name` (optional override), `table_prefix`, `overrides` (test-only, allowed only with `test_`). The Form Trigger from the original design is deferred: a form URL needs a published webhook. |
+| Error workflow | `Wf99ErrorHandler`. Rejections from runs on `test_` tables carry the tag `[table_prefix:test_]`, so WF-99 logs them into `test_error_log` (and removes the tag). |
+| Steps | `Read Config Files` (brand, campaign, settings, data model and the three JSON Schemas from the read-only mount) → `Parse Config JSON` → **`Validate Campaign Config`** → `Is Config Valid?` (no → **`Reject Invalid Config`**, Stop and Error listing every problem) → `Ensure Tables Exist` (WF-00 `bootstrap`, creates only missing tables) → `Check Campaign Exists` (WF-00 `exists`) → `Already Initialized?` → yes: `Log Duplicate Prevented` (WF-00 `log`) / no: `Insert Campaign` (WF-00 `insert`) → `Upsert Brand Settings` (WF-00 `upsert`) → `Log Campaign Created` (WF-00 `log`) → `Build Run Result` |
+| Validation | All three configs against their JSON Schemas (a dependency-free checker for the keywords the schemas use, `workflows/src/_shared/json-schema.js`, tested against `ajv`); `start_date` required, a real date, not in the past (Asia/Karachi); `duration_days` = 5; `budget_total` ≤ min(PKR 2,000, `settings.ads.budget_cap`, `guardrails.max_total_spend`); `budget_daily` = `budget_total ÷ duration_days` rounded down; objective `awareness_engagement`, currency PKR, platform instagram; `fabricated_results_allowed` false; campaign brand name = brand.json; `auto_publish` false, `require_approval` true, `auto_launch` false; data-model enums. A placeholder brand name is a warning. |
+| Campaign ID | `CMP-<YYYYMMDD start>-<first 8 hex of SHA-256(normalized name \| start_date \| platform \| country)>`; `config_hash` = SHA-256 of the normalized campaign config (sorted keys). SHA-256 in plain JavaScript (`workflows/src/_shared/sha256.js`), because Code nodes cannot load `node:crypto`; tested against `node:crypto`. |
+| Stored | `campaigns`: one row, `status: initialized`, `created_at`/`updated_at` as Asia/Karachi ISO (`…+05:00`; Data Tables return the same instant in UTC). `brand_settings`: brand.json flattened to dot paths (`visual.colors.primary`); arrays and nulls as JSON text; upsert, so re-runs do not duplicate. `execution_log`: one record per successful run (`campaign_initialized` or `skipped_duplicate`). |
+| Output | `{ ok, workflow, status: "created" \| "already_initialized", duplicate_prevented, message, campaign_id, campaign_name, start_date, end_date, duration_days, budget_total, budget_daily, currency, config_hash, created_at_pkt, table_prefix, ids, counts: { tables_created, campaigns_inserted, brand_settings_upserted }, warnings }` |
+| Idempotency | Deterministic `campaign_id`; an existing campaign → `already_initialized`, nothing written except the log record. WF-00 `insert` also skips an existing key, so a race cannot create a duplicate. |
+| Running it for real | Set `start_date` in `config/campaign.json` (or pass it via the Execute Workflow Trigger), then run. A manual run from the editor uses drafts and does not need publishing; called from another workflow automatically, WF-00 and WF-01 must be published. |
+| Tests | Offline: `tests/wf01.test.mjs`. Live: `TEST \| WF-01 Campaign Initialization Tests`, run by `npm run test:workflows`. |
 
 ## 5. WF-02 | AI Marketing Strategist
 
