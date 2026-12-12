@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "status": "not_finalized",
+  "brand_name": "BRAND_NAME_PLACEHOLDER",
+  "handle": "@BRAND_HANDLE_PLACEHOLDER",
+  "tagline": null,
+  "niche": "AI & Business Automation",
+  "brand_type": "faceless_technology_service",
+  "description": "A faceless technology service brand that explains how AI and workflow automation can help small businesses and startups in Pakistan. Academic marketing experiment.",
+  "services": [
+    {
+      "id": "svc_ai_chatbot",
+      "name": "AI customer support chatbots",
+      "short": "AI chatbots",
+      "summary": "Chatbots that answer common customer questions on a website or messaging channel, with hand-off to a human."
+    },
+    {
+      "id": "svc_whatsapp",
+      "name": "WhatsApp Business automation",
+      "short": "WhatsApp automation",
+      "summary": "Automated greetings, FAQs, order or booking updates and lead capture on WhatsApp Business."
+    },
+    {
+      "id": "svc_lead_mgmt",
+      "name": "Automated lead management",
+      "short": "Lead management",
+      "summary": "Capturing leads from forms, ads and chats into one place, with automatic follow-up reminders."
+    },
+    {
+      "id": "svc_n8n_workflows",
+      "name": "Business workflow automation using n8n",
+      "short": "Workflow automation",
+      "summary": "Connecting everyday business tools so repetitive tasks such as data entry and reporting run automatically."
+    }
+  ],
+  "audience_segments": [
+    { "id": "seg_small_business", "name": "Small businesses" },
+    { "id": "seg_startup", "name": "Startups" },
+    { "id": "seg_ecommerce", "name": "Ecommerce businesses" },
+    { "id": "seg_real_estate", "name": "Real estate agencies" },
+    { "id": "seg_education", "name": "Educational businesses" },
+    { "id": "seg_digital_agency", "name": "Digital agencies" }
+  ],
+  "voice": {
+    "language": "en",
+    "locale": "en-PK",
+    "tone": ["clear", "practical", "friendly", "professional"],
+    "reading_level": "Simple English that a busy shop owner can read in a few seconds. Short sentences. Explain any technical term.",
+    "local_context": "Pakistani small businesses: WhatsApp-first customer communication, mixed English/Urdu audiences, price-conscious, time-poor owners.",
+    "do": [
+      "Describe what automation does in concrete, everyday terms",
+      "Use examples that fit Pakistani businesses (shops, clinics, academies, property dealers, online stores)",
+      "Use soft, honest calls to action (learn more, follow for tips, send a message)",
+      "Mention that results depend on the business and its processes"
+    ],
+    "dont": [
+      "Invent clients, testimonials, case studies, statistics or results",
+      "Promise guaranteed sales, revenue, savings or specific percentages",
+      "Claim awards, partnerships, certifications or years of experience",
+      "Use fear-based or high-pressure language",
+      "Use Urdu script or Roman Urdu unless a template explicitly asks for it"
+    ]
+  },
+  "visual": {
+    "status": "provisional_for_template_development",
+    "note": "Neutral working palette and fonts so templates can be built and tested. Replace when the brand identity is finalized; templates read these values, so no template edits are needed.",
+    "colors": {
+      "primary": "#1F4FD8",
+      "primary_dark": "#0E2A7A",
+      "accent": "#12B886",
+      "background": "#F6F8FC",
+      "surface": "#FFFFFF",
+      "ink": "#0F172A",
+      "muted": "#5B6478",
+      "on_primary": "#FFFFFF"
+    },
+    "typography": {
+      "heading_family": "Inter",
+      "body_family": "Inter",
+      "fallback_stack": "'Noto Sans', 'DejaVu Sans', 'Liberation Sans', sans-serif",
+      "heading_weight": 800,
+      "body_weight": 400
+    },
+    "logo": {
+      "type": "wordmark_text",
+      "file": null,
+      "note": "No logo yet. Templates render brand_name as plain text."
+    }
+  }
+}

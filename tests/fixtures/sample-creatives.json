@@ -1,0 +1,63 @@
+{
+  "_note": "Placeholder copy for template development and rendering tests only. Not campaign content. Contains no claims, statistics, clients or testimonials.",
+  "items": [
+    {
+      "name": "sample-feed-post",
+      "template_id": "feed-post/feed-post",
+      "fields": {
+        "service_label": "WhatsApp automation",
+        "eyebrow": "Small business tip",
+        "headline": "Answer common WhatsApp questions automatically",
+        "body": "Opening hours, prices, delivery areas: set up instant replies so customers get an answer even when you are busy.",
+        "cta": "Follow for simple automation tips",
+        "footer_note": "Save this for later"
+      }
+    },
+    {
+      "name": "sample-feed-post-points",
+      "template_id": "feed-post/feed-post",
+      "fields": {
+        "service_label": "Lead management",
+        "eyebrow": "Checklist",
+        "headline": "Where do your enquiries go?",
+        "points": ["Website form messages", "Instagram and WhatsApp chats", "Calls you meant to note down"],
+        "cta": "Keep them in one place"
+      }
+    },
+    {
+      "name": "sample-carousel-01-cover",
+      "template_id": "carousel/slide",
+      "fields": { "slide_kind": "cover", "slide_number": 1, "slide_total": 4, "eyebrow": "Automation basics", "title": "Simple tasks a small business can automate", "body": "Ideas you can understand in two minutes. No coding knowledge needed." }
+    },
+    {
+      "name": "sample-carousel-02-content",
+      "template_id": "carousel/slide",
+      "fields": { "slide_kind": "content", "slide_number": 2, "slide_total": 4, "slide_index_label": "01", "title": "Instant replies to common questions", "body": "Prices, timings and location sent automatically when a customer asks on WhatsApp." }
+    },
+    {
+      "name": "sample-carousel-03-content",
+      "template_id": "carousel/slide",
+      "fields": { "slide_kind": "content", "slide_number": 3, "slide_total": 4, "slide_index_label": "02", "title": "Every lead saved in one sheet", "points": ["Form, ad and chat enquiries in one list", "A reminder when it is time to follow up", "No more lost phone numbers"] }
+    },
+    {
+      "name": "sample-carousel-04-cta",
+      "template_id": "carousel/slide",
+      "fields": { "slide_kind": "cta", "slide_number": 4, "slide_total": 4, "title": "Curious how this could work for your business?", "cta": "Send us a message" }
+    },
+    {
+      "name": "sample-story",
+      "template_id": "story/story",
+      "fields": {
+        "eyebrow": "Quick question",
+        "headline": "How many hours a week go into copy-paste work?",
+        "points": ["Typing the same replies", "Moving leads into a sheet", "Sending reminders by hand"],
+        "cta": "Reply with your answer"
+      }
+    },
+    {
+      "name": "sample-reel-cover",
+      "template_id": "reels/reel-cover",
+      "fields": { "episode_label": "Automation basics · 1", "eyebrow": "In 20 seconds", "headline": "What is a chatbot, really?" }
+    }
+  ]
+}

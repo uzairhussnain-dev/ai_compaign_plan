@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "campaign.schema.json",
+  "title": "Campaign configuration",
+  "type": "object",
+  "required": ["schema_version", "campaign_name", "brand_name", "niche", "platform", "country", "target_audience", "objective", "duration_days", "start_date", "timezone", "currency", "budget_total", "budget_daily", "guardrails"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "campaign_name": { "type": "string", "minLength": 3, "maxLength": 120 },
+    "brand_name": { "type": "string", "minLength": 2 },
+    "platform": { "const": "instagram" },
+    "country": { "type": "string", "pattern": "^[A-Z]{2}$" },
+    "target_audience": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "objective": { "const": "awareness_engagement" },
+    "duration_days": { "type": "integer", "minimum": 1, "maximum": 30 },
+    "start_date": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "timezone": { "const": "Asia/Karachi" },
+    "currency": { "const": "PKR" },
+    "budget_total": { "type": "number", "exclusiveMinimum": 0, "maximum": 2000 },
+    "budget_daily": { "type": "number", "exclusiveMinimum": 0 },
+    "guardrails": {
+      "type": "object",
+      "required": ["ads_launch", "publishing", "max_total_spend", "fabricated_results_allowed"],
+      "properties": {
+        "ads_launch": { "const": "manual_only_by_owner_in_meta_ads_manager" },
+        "publishing": { "const": "manual_approval_required" },
+        "max_total_spend": { "type": "number", "maximum": 2000 },
+        "fabricated_results_allowed": { "const": false }
+      }
+    }
+  }
+}

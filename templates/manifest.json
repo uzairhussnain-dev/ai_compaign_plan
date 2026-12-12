@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "shared": { "css": "_shared/base.css", "motif_svg": "_shared/motif.svg" },
+  "auto_fields": ["brand_name", "handle", "brand_css", "shared_css", "motif_svg", "headline_class", "has_points", "dots", "slide_counter", "is_cover", "is_content", "is_cta"],
+  "templates": [
+    {
+      "id": "feed-post/feed-post", "file": "feed-post/feed-post.html", "asset_type": "feed",
+      "width": 1080, "height": 1350,
+      "required": ["eyebrow", "headline", "cta"],
+      "optional": ["service_label", "body", "points", "footer_note"],
+      "max_length": { "eyebrow": 40, "headline": 110, "body": 220, "cta": 40, "service_label": 30, "footer_note": 40 }
+    },
+    {
+      "id": "carousel/slide", "file": "carousel/slide.html", "asset_type": "carousel_slide",
+      "width": 1080, "height": 1350,
+      "required": ["slide_kind", "title", "slide_number", "slide_total"],
+      "optional": ["eyebrow", "body", "points", "cta"],
+      "max_length": { "title": 110, "body": 260, "cta": 40, "eyebrow": 40 }
+    },
+    {
+      "id": "story/story", "file": "story/story.html", "asset_type": "story",
+      "width": 1080, "height": 1920,
+      "required": ["eyebrow", "headline", "cta"],
+      "optional": ["body", "points"],
+      "max_length": { "eyebrow": 40, "headline": 110, "body": 220, "cta": 40 },
+      "safe_zone": { "top": 250, "bottom": 340 }
+    },
+    {
+      "id": "reels/reel-cover", "file": "reels/reel-cover.html", "asset_type": "reel_cover",
+      "width": 1080, "height": 1920,
+      "required": ["headline"],
+      "optional": ["eyebrow", "episode_label"],
+      "max_length": { "headline": 90, "eyebrow": 40, "episode_label": 30 },
+      "safe_zone": { "note": "Key text stays inside the centre 1080x1350 area so the 4:5 profile-grid crop keeps it." }
+    }
+  ]
+}

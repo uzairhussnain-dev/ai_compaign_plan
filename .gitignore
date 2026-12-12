@@ -1,0 +1,36 @@
+# --- Secrets (never commit) ---
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+*client_secret*.json
+*token*.json
+service-account*.json
+
+# --- n8n runtime data (SQLite DB, encryption-key copy, binary data) ---
+data/
+*.sqlite
+*.sqlite-*
+*.db
+
+# --- Backups (contain the encryption key and the database) ---
+backups/
+*.tar.gz
+
+# --- Generated output (re-creatable; may contain unpublished drafts) ---
+assets/generated/*
+!assets/generated/.gitkeep
+
+# --- Dependencies / logs / OS / editor ---
+node_modules/
+npm-debug.log*
+*.log
+logs/
+.DS_Store
+.vscode/
+.idea/

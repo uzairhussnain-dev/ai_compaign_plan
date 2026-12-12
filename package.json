@@ -1,0 +1,25 @@
+{
+  "name": "insta-campaign-automation",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zero-cost AI marketing automation (n8n) for a university Instagram awareness experiment.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "render": "node scripts/render.mjs",
+    "render:samples": "node scripts/render.mjs --samples",
+    "validate": "node scripts/validate-config.mjs",
+    "docs:data": "node scripts/gen-data-dictionary.mjs",
+    "test": "node --test \"tests/**/*.test.mjs\"",
+    "backup": "bash scripts/backup.sh"
+  },
+  "dependencies": {
+    "@fontsource/inter": "5.3.1",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "playwright-core": "1.66.0"
+  }
+}

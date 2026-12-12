@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="render:size" content="{{width}}x{{height}}">
+<meta name="render:template" content="{{template_id}}">
+<title>{{headline}}</title>
+<style id="brand-tokens">{{{brand_css}}}</style>
+<style id="shared">{{{shared_css}}}</style>
+<style>
+  .topbar{top:72px}
+  .glow{right:-360px;top:-300px}
+  .motif{right:-30px;top:130px;width:500px;height:372px}
+  .content{position:absolute;left:80px;right:80px;top:470px;bottom:170px;display:flex;flex-direction:column;justify-content:flex-end;gap:34px;z-index:2}
+  .footer{bottom:66px;padding-top:28px;border-top:2px solid color-mix(in srgb,var(--c-ink) 8%,transparent)}
+</style>
+</head>
+<body>
+<main class="canvas">
+  <div class="glow"></div>
+  <div class="dots"></div>
+  <div class="motif">{{{motif_svg}}}</div>
+  <header class="topbar">
+    <div class="wordmark">{{brand_name}}</div>
+    {{#service_label}}<div class="chip">{{service_label}}</div>{{/service_label}}
+  </header>
+  <section class="content">
+    <div class="eyebrow">{{eyebrow}}</div>
+    <h1 class="headline {{headline_class}}">{{headline}}</h1>
+    {{#body}}<p class="body">{{body}}</p>{{/body}}
+    {{#has_points}}<ul class="points">{{#points}}<li>{{.}}</li>{{/points}}</ul>{{/has_points}}
+    <div class="cta">{{cta}}</div>
+  </section>
+  <footer class="footer">
+    <span>{{handle}}</span>
+    <span>{{footer_note}}{{^footer_note}}Save this for later{{/footer_note}}</span>
+  </footer>
+</main>
+</body>
+</html>

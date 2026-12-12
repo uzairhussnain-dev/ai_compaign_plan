@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "settings.schema.json",
+  "title": "Runtime settings",
+  "type": "object",
+  "required": ["schema_version", "timezone", "paths", "data", "ai", "publishing", "ads", "google", "logging", "workflows"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "timezone": { "const": "Asia/Karachi" },
+    "paths": {
+      "type": "object", "required": ["n8n_files_root", "config_dir", "templates_dir", "generated_dir"],
+      "additionalProperties": { "type": "string", "pattern": "^/home/node/\\.n8n-files(/.*)?$" }
+    },
+    "data": {
+      "type": "object", "required": ["backend", "table_prefix", "google_sheets"],
+      "properties": {
+        "backend": { "enum": ["datatable", "google_sheets"] },
+        "table_prefix": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,10}$" },
+        "google_sheets": { "type": "object", "required": ["enabled", "spreadsheet_id"] }
+      },
+      "if": { "properties": { "backend": { "const": "google_sheets" } } },
+      "then": { "properties": { "google_sheets": { "properties": { "enabled": { "const": true }, "spreadsheet_id": { "minLength": 10 } } } } }
+    },
+    "ai": {
+      "type": "object",
+      "required": ["enabled", "provider", "model", "fallback_model", "endpoint_template", "credential_name", "auth_header", "retry", "throttle", "fallback_mode"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "provider": { "const": "gemini" },
+        "model": { "type": "string", "pattern": "^gemini-[a-z0-9.\\-]+$" },
+        "fallback_model": { "type": "string", "pattern": "^gemini-[a-z0-9.\\-]+$" },
+        "endpoint_template": { "type": "string", "pattern": "^https://generativelanguage\\.googleapis\\.com/.*\\{model\\}" },
+        "auth_header": { "const": "x-goog-api-key" },
+        "max_output_tokens": { "type": "integer", "minimum": 256, "maximum": 65536 },
+        "retry": { "type": "object", "properties": { "max_attempts": { "type": "integer", "minimum": 1, "maximum": 5 }, "wait_between_tries_ms": { "type": "integer", "minimum": 1000, "maximum": 5000 } } },
+        "throttle": { "type": "object", "properties": { "min_ms_between_calls": { "type": "integer", "minimum": 0 } } },
+        "fallback_mode": { "enum": ["template", "fail"] }
+      }
+    },
+    "publishing": {
+      "type": "object", "required": ["mode", "require_approval", "auto_publish"],
+      "properties": {
+        "mode": { "enum": ["manual_meta_business_suite", "instagram_graph_api"] },
+        "require_approval": { "const": true },
+        "auto_publish": { "const": false }
+      }
+    },
+    "ads": {
+      "type": "object", "required": ["auto_launch", "budget_cap", "currency"],
+      "properties": {
+        "auto_launch": { "const": false },
+        "budget_cap": { "type": "number", "maximum": 2000 },
+        "currency": { "const": "PKR" }
+      }
+    }
+  }
+}

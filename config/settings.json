@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "environment": "development",
+  "timezone": "Asia/Karachi",
+
+  "paths": {
+    "n8n_files_root": "/home/node/.n8n-files",
+    "config_dir": "/home/node/.n8n-files/config",
+    "templates_dir": "/home/node/.n8n-files/templates",
+    "generated_dir": "/home/node/.n8n-files/generated"
+  },
+
+  "data": {
+    "backend": "datatable",
+    "table_prefix": "mkt_",
+    "google_sheets": {
+      "enabled": false,
+      "spreadsheet_id": "",
+      "credential_name": "Google Sheets (OAuth2)"
+    }
+  },
+
+  "ai": {
+    "enabled": false,
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "fallback_model": "gemini-3.5-flash-lite",
+    "endpoint_template": "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+    "credential_name": "Gemini API Key",
+    "auth_header": "x-goog-api-key",
+    "request_json_output": true,
+    "max_output_tokens": 8192,
+    "timeout_ms": 90000,
+    "retry": {
+      "max_attempts": 3,
+      "wait_between_tries_ms": 5000
+    },
+    "throttle": {
+      "min_ms_between_calls": 6000
+    },
+    "fallback_mode": "template",
+    "prompt_version": "v1"
+  },
+
+  "publishing": {
+    "mode": "manual_meta_business_suite",
+    "require_approval": true,
+    "auto_publish": false,
+    "instagram_graph_api": {
+      "enabled": false,
+      "credential_name": "Meta Instagram Graph API",
+      "ig_user_id": ""
+    }
+  },
+
+  "ads": {
+    "auto_launch": false,
+    "budget_cap": 2000,
+    "currency": "PKR",
+    "csv_import_enabled": true,
+    "meta_marketing_api": {
+      "enabled": false,
+      "credential_name": "Meta Marketing API",
+      "ad_account_id": ""
+    }
+  },
+
+  "google": {
+    "drive": {
+      "enabled": false,
+      "folder_id": "",
+      "credential_name": "Google Drive (OAuth2)"
+    },
+    "slides": {
+      "enabled": false,
+      "credential_name": "Google Slides (OAuth2)"
+    }
+  },
+
+  "logging": {
+    "level": "info",
+    "log_table": "execution_log",
+    "error_table": "error_log"
+  },
+
+  "workflows": {
+    "data_access": "WF-00 | Data Access",
+    "error_handler": "WF-99 | Error Handler"
+  }
+}

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="render:size" content="{{width}}x{{height}}">
+<meta name="render:template" content="{{template_id}}">
+<title>{{title}}</title>
+<style id="brand-tokens">{{{brand_css}}}</style>
+<style id="shared">{{{shared_css}}}</style>
+<style>
+  .topbar{top:72px}
+  .counter{font-size:26px;font-weight:700;color:var(--c-muted);letter-spacing:.04em}
+  .content{position:absolute;left:80px;right:80px;top:200px;bottom:200px;display:flex;flex-direction:column;justify-content:center;gap:36px;z-index:2}
+  .num{width:110px;height:110px;border-radius:32px;background:var(--c-primary);color:var(--c-on-primary);font-family:var(--f-heading);font-weight:800;font-size:56px;display:flex;align-items:center;justify-content:center}
+  .progress{position:absolute;left:80px;right:80px;bottom:84px;display:flex;justify-content:space-between;align-items:center;z-index:2}
+  .bar{display:flex;gap:10px}
+  .bar i{display:block;width:34px;height:10px;border-radius:6px;background:color-mix(in srgb,var(--c-primary) 18%,transparent)}
+  .bar i.on{width:64px;background:var(--c-primary)}
+  .swipe{font-size:26px;font-weight:700;color:var(--c-primary-dark);display:flex;align-items:center;gap:12px}
+  .swipe::after{content:"→";font-size:34px}
+  /* Cover */
+  .cover .canvas{background:var(--c-primary-dark)}
+  .cover .wordmark,.cover .headline{color:var(--c-on-primary)}
+  .cover .counter{color:color-mix(in srgb,var(--c-on-primary) 70%,transparent)}
+  .cover .body{color:color-mix(in srgb,var(--c-on-primary) 80%,transparent)}
+  .cover .dots{background-image:radial-gradient(color-mix(in srgb,var(--c-on-primary) 16%,transparent) 2.2px,transparent 2.6px)}
+  .cover .motif{right:-60px;top:120px;width:560px;height:416px;opacity:.55}
+  .cover .bar i{background:color-mix(in srgb,var(--c-on-primary) 25%,transparent)}
+  .cover .bar i.on{background:var(--c-accent)}
+  .cover .swipe{color:var(--c-on-primary)}
+  .cover .content{justify-content:flex-end;bottom:220px}
+  /* CTA */
+  .cta-slide .content{align-items:flex-start}
+  .cta-slide .glow{left:-300px;bottom:-400px}
+</style>
+</head>
+<body class="{{#is_cover}}cover{{/is_cover}}{{#is_cta}}cta-slide{{/is_cta}}">
+<main class="canvas">
+  {{#is_cta}}<div class="glow"></div>{{/is_cta}}
+  <div class="dots"></div>
+  {{#is_cover}}<div class="motif">{{{motif_svg}}}</div>{{/is_cover}}
+  <header class="topbar">
+    <div class="wordmark">{{brand_name}}</div>
+    <div class="counter">{{slide_counter}}</div>
+  </header>
+  <section class="content">
+    {{#is_content}}<div class="num">{{slide_index_label}}{{^slide_index_label}}{{slide_number}}{{/slide_index_label}}</div>{{/is_content}}
+    {{#eyebrow}}<div class="eyebrow">{{eyebrow}}</div>{{/eyebrow}}
+    <h1 class="headline {{headline_class}}">{{title}}</h1>
+    {{#body}}<p class="body">{{body}}</p>{{/body}}
+    {{#has_points}}<ul class="points">{{#points}}<li>{{.}}</li>{{/points}}</ul>{{/has_points}}
+    {{#is_cta}}{{#cta}}<div class="cta">{{cta}}</div>{{/cta}}<p class="body">{{handle}}</p>{{/is_cta}}
+  </section>
+  <footer class="progress">
+    <div class="bar">{{#dots}}<i class="{{#active}}on{{/active}}"></i>{{/dots}}</div>
+    {{^is_cta}}<div class="swipe">Swipe</div>{{/is_cta}}
+  </footer>
+</main>
+</body>
+</html>

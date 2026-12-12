@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "campaign_name": "Instagram Awareness Pilot - AI & Business Automation",
+  "brand_name": "BRAND_NAME_PLACEHOLDER",
+  "niche": "AI & Business Automation",
+  "platform": "instagram",
+  "country": "PK",
+  "country_name": "Pakistan",
+  "target_audience": ["Small businesses", "Startups"],
+  "objective": "awareness_engagement",
+  "duration_days": 5,
+  "start_date": null,
+  "timezone": "Asia/Karachi",
+  "currency": "PKR",
+  "budget_total": 2000,
+  "budget_daily": 400,
+  "instagram_account": {
+    "status": "to_be_created",
+    "handle": null
+  },
+  "academic_context": {
+    "type": "university_digital_marketing_experiment",
+    "sales_goal": null,
+    "note": "No sales, customers or revenue are expected or claimed."
+  },
+  "guardrails": {
+    "ads_launch": "manual_only_by_owner_in_meta_ads_manager",
+    "publishing": "manual_approval_required",
+    "max_total_spend": 2000,
+    "fabricated_results_allowed": false
+  }
+}

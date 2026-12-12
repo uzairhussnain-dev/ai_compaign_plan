@@ -1,0 +1,69 @@
+# User Guide
+
+How to run the campaign with this system. Steps marked **(Phase 3)** become available once the workflows are built.
+
+## 0. Before you start
+
+- [ ] Choose the brand name, then edit `config/brand.json` (`brand_name`, `handle`, `tagline`) and `config/campaign.json` (`brand_name`).
+      When final, set `brand.status` to `"finalized"`. Validation refuses `finalized` while the name is still the placeholder.
+- [ ] Optionally adjust `brand.visual.colors` / `typography`. Templates pick the changes up automatically.
+- [ ] Choose the campaign start date (you'll enter it when you run WF-01).
+- [ ] Run `npm run validate`.
+- [ ] Optional: create the Gemini credential ([INTEGRATIONS.md §1](INTEGRATIONS.md)) and set `ai.enabled: true`.
+
+## 1. Plan and create content (Phase 3)
+
+| Step | Where | Result |
+|---|---|---|
+| WF-01 Campaign Initialization | n8n → open workflow → *Execute workflow* (or its form) | Campaign row with ID, dates, daily budget |
+| WF-02 AI Marketing Strategist | n8n | Personas, content pillars, positioning, a 5-day calendar |
+| WF-03 AI Content Generator | n8n | Captions, hooks, hashtags, carousel text, reel scripts, each quality-checked |
+| WF-04 Creative Generator | n8n | HTML creatives in `assets/generated/<campaign>/html/` |
+| Render PNGs | Terminal: `npm run render` | PNGs in `assets/generated/<campaign>/png/` |
+| WF-04 (sync) | n8n | Assets marked rendered (uploaded to Drive if enabled) |
+
+Review anything marked `needs_review` before approval. **Template-fallback content** (`source = template_fallback`) is a
+starting draft. Edit it freely.
+
+## 2. Approve and publish (Phase 3)
+
+1. Run **WF-05** for an item. It shows a preview and waits for the approval form.
+2. Choose **Approve**, **Request changes** or **Reject**, and enter your initials.
+3. On approval, a publishing package is written to `assets/generated/<campaign>/publish/<content_id>.md`.
+4. Schedule the post in **Meta Business Suite** with that caption, hashtags, alt text and the PNGs.
+5. Confirm in the second form. That record is the only basis for "published".
+
+Nothing is ever published automatically, and the same content can't be published twice to the same placement.
+
+## 3. Launch ads (you, manually)
+
+In **Meta Ads Manager**: Awareness or Engagement objective, Pakistan, small business and startup interests, **total PKR 2,000 over 5 days**.
+Review and pay yourself. The system has no ability to create or fund ads.
+
+## 4. Track results daily (Phase 3)
+
+1. Export the CSV from Ads Manager (ad level, by day; columns in [INTEGRATIONS.md §4](INTEGRATIONS.md)).
+2. Upload it in the **WF-06** form. Importing the same file twice is detected and ignored.
+3. Run **WF-07**. It computes engagement rate, CTR, CPM, CPC and cost per result from **actual** data only, and keeps
+   AI opinions separate from calculated facts. Missing data is reported as missing.
+
+## 5. Final presentation (Phase 3)
+
+Run **WF-08**, then `npm run presentation` → an editable `presentation.pptx` with 7 slides. Any metric that wasn't
+imported shows **"Data unavailable"**. Nothing is estimated.
+
+## Everyday commands
+
+```bash
+docker compose ps            # is n8n healthy?
+npm run validate             # after editing config/
+npm run render               # after WF-04
+npm run backup               # before big changes
+npm test                     # full checks
+```
+
+## Rules the system enforces for you
+
+- No invented clients, testimonials, statistics, results or guarantees in generated content (checked automatically).
+- Ad budget never above PKR 2,000 in config or recommendations.
+- Publishing only after your approval. Ads only launched by you.

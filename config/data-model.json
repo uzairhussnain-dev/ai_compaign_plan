@@ -1,0 +1,262 @@
+{
+  "schema_version": 1,
+  "description": "Single source of truth for the marketing database. WF-00 creates n8n Data Tables from this file; the same tables map 1:1 to Google Sheets tabs. docs/DATA_DICTIONARY.md is generated from it (npm run docs:data).",
+  "conventions": {
+    "column_types": "string | number | boolean | date (n8n Data Table types). JSON values are stored as JSON strings in columns marked json:true.",
+    "timestamps": "ISO 8601 with offset, Asia/Karachi (e.g. 2026-12-15T09:00:00+05:00). Dates without time use YYYY-MM-DD.",
+    "missing_metrics": "Unknown or unavailable metrics are stored as empty (null), never as 0. 0 means a real measured zero.",
+    "ids": "Human-readable, deterministic where possible so re-runs are idempotent. Each table has exactly one primary key column (pk:true).",
+    "n8n_system_columns": "n8n Data Tables add their own id, createdAt and updatedAt columns automatically; these are not used as business keys."
+  },
+  "tables": [
+    {
+      "key": "brand_settings",
+      "sheet_tab": "Brand Settings",
+      "description": "Key/value store of brand settings, mirrored from config/brand.json so workflows and Sheets users see the same values.",
+      "columns": [
+        { "name": "setting_key", "type": "string", "pk": true, "required": true, "rule": "dot.path, e.g. visual.colors.primary", "example": "brand_name" },
+        { "name": "setting_value", "type": "string", "required": true, "rule": "string; JSON for objects/arrays", "example": "BRAND_NAME_PLACEHOLDER" },
+        { "name": "value_type", "type": "string", "required": true, "enum": ["string", "number", "boolean", "json"], "example": "string" },
+        { "name": "source", "type": "string", "required": true, "enum": ["config_file", "manual"], "example": "config_file" },
+        { "name": "updated_at", "type": "date", "required": true, "example": "2026-12-12T11:30:00+05:00" }
+      ]
+    },
+    {
+      "key": "campaigns",
+      "sheet_tab": "Campaigns",
+      "description": "One row per initialized campaign (WF-01). Duplicate initialization is blocked by campaign_id and config_hash.",
+      "columns": [
+        { "name": "campaign_id", "type": "string", "pk": true, "required": true, "rule": "CMP-<YYYYMMDD start>-<8 hex of sha256(name|start|platform|country)>", "example": "CMP-20261215-3fa91c07" },
+        { "name": "campaign_name", "type": "string", "required": true, "rule": "3-120 chars", "example": "Instagram Awareness Pilot - AI & Business Automation" },
+        { "name": "brand_name", "type": "string", "required": true, "example": "BRAND_NAME_PLACEHOLDER" },
+        { "name": "niche", "type": "string", "required": true, "example": "AI & Business Automation" },
+        { "name": "platform", "type": "string", "required": true, "enum": ["instagram"], "example": "instagram" },
+        { "name": "country", "type": "string", "required": true, "rule": "ISO 3166-1 alpha-2", "example": "PK" },
+        { "name": "target_audience", "type": "string", "required": true, "json": true, "rule": "JSON array of segment names", "example": "[\"Small businesses\",\"Startups\"]" },
+        { "name": "objective", "type": "string", "required": true, "enum": ["awareness_engagement"], "example": "awareness_engagement" },
+        { "name": "start_date", "type": "date", "required": true, "rule": "YYYY-MM-DD, not in the past at initialization", "example": "2026-12-15" },
+        { "name": "end_date", "type": "date", "required": true, "rule": "start_date + duration_days - 1", "example": "2026-12-19" },
+        { "name": "duration_days", "type": "number", "required": true, "rule": "integer 1-30", "example": 5 },
+        { "name": "budget_total", "type": "number", "required": true, "rule": "> 0 and <= settings.ads.budget_cap", "example": 2000 },
+        { "name": "budget_daily", "type": "number", "required": true, "rule": "budget_total / duration_days, rounded down", "example": 400 },
+        { "name": "currency", "type": "string", "required": true, "enum": ["PKR"], "example": "PKR" },
+        { "name": "status", "type": "string", "required": true, "enum": ["initialized", "strategy_ready", "content_ready", "creatives_ready", "running", "completed", "cancelled"], "example": "initialized" },
+        { "name": "config_hash", "type": "string", "required": true, "rule": "sha256 of normalized campaign config", "example": "9c1e…" },
+        { "name": "created_at", "type": "date", "required": true, "example": "2026-12-12T11:30:00+05:00" },
+        { "name": "updated_at", "type": "date", "required": true, "example": "2026-12-12T11:30:00+05:00" }
+      ]
+    },
+    {
+      "key": "audience_personas",
+      "sheet_tab": "Audience Personas",
+      "description": "Personas produced by WF-02. Illustrative archetypes, not real people.",
+      "columns": [
+        { "name": "persona_id", "type": "string", "pk": true, "required": true, "rule": "PER-<campaign_id>-<nn>", "example": "PER-CMP-20261215-3fa91c07-01" },
+        { "name": "campaign_id", "type": "string", "required": true, "fk": "campaigns.campaign_id", "example": "CMP-20261215-3fa91c07" },
+        { "name": "persona_name", "type": "string", "required": true, "rule": "archetype label, not a real person", "example": "Busy boutique owner" },
+        { "name": "segment_id", "type": "string", "required": true, "rule": "one of brand.audience_segments[].id", "example": "seg_small_business" },
+        { "name": "description", "type": "string", "required": true, "example": "Runs a clothing shop in Lahore and answers customer questions on WhatsApp all day." },
+        { "name": "pain_points", "type": "string", "required": true, "json": true, "rule": "JSON array, 2-6 items", "example": "[\"Repeating the same answers on WhatsApp\"]" },
+        { "name": "goals", "type": "string", "required": true, "json": true, "rule": "JSON array, 1-5 items", "example": "[\"Reply to customers faster\"]" },
+        { "name": "objections", "type": "string", "required": false, "json": true, "rule": "JSON array", "example": "[\"Worried it will feel robotic\"]" },
+        { "name": "relevant_services", "type": "string", "required": true, "json": true, "rule": "JSON array of brand.services[].id", "example": "[\"svc_whatsapp\"]" },
+        { "name": "source", "type": "string", "required": true, "enum": ["ai_generated", "template_fallback", "manual"], "example": "ai_generated" },
+        { "name": "model", "type": "string", "required": false, "rule": "model id when source=ai_generated", "example": "gemini-3.8-flash" },
+        { "name": "created_at", "type": "date", "required": true, "example": "2026-12-12T11:35:00+05:00" }
+      ]
+    },
+    {
+      "key": "content_calendar",
+      "sheet_tab": "Content Calendar",
+      "description": "Five-day plan from WF-02. One row per planned post/story/reel.",
+      "columns": [
+        { "name": "calendar_id", "type": "string", "pk": true, "required": true, "rule": "CAL-<campaign_id>-D<day>-<slot nn>", "example": "CAL-CMP-20261215-3fa91c07-D1-01" },
+        { "name": "campaign_id", "type": "string", "required": true, "fk": "campaigns.campaign_id", "example": "CMP-20261215-3fa91c07" },
+        { "name": "day_number", "type": "number", "required": true, "rule": "integer 1..duration_days", "example": 1 },
+        { "name": "scheduled_date", "type": "date", "required": true, "rule": "within campaign start/end", "example": "2026-12-15" },
+        { "name": "scheduled_time", "type": "string", "required": true, "rule": "HH:MM, Asia/Karachi", "example": "19:00" },
+        { "name": "format", "type": "string", "required": true, "enum": ["feed_post", "carousel", "story", "reel"], "example": "carousel" },
+        { "name": "content_pillar", "type": "string", "required": true, "rule": "one of the pillars defined by WF-02", "example": "Education" },
+        { "name": "service_id", "type": "string", "required": true, "rule": "brand.services[].id", "example": "svc_whatsapp" },
+        { "name": "persona_id", "type": "string", "required": false, "fk": "audience_personas.persona_id", "example": "PER-CMP-20261215-3fa91c07-01" },
+        { "name": "topic", "type": "string", "required": true, "rule": "5-160 chars", "example": "3 WhatsApp replies you can automate today" },
+        { "name": "goal", "type": "string", "required": true, "enum": ["awareness", "engagement", "profile_visits", "follows"], "example": "engagement" },
+        { "name": "status", "type": "string", "required": true, "enum": ["planned", "content_generated", "creative_ready", "approved", "published", "skipped"], "example": "planned" },
+        { "name": "created_at", "type": "date", "required": true, "example": "2026-12-12T11:35:00+05:00" }
+      ]
+    },
+    {
+      "key": "generated_content",
+      "sheet_tab": "Generated Content",
+      "description": "Copy produced by WF-03 for a calendar item. New version per regeneration; content_hash prevents saving identical duplicates.",
+      "columns": [
+        { "name": "content_id", "type": "string", "pk": true, "required": true, "rule": "CNT-<calendar_id>-v<n>", "example": "CNT-CAL-CMP-20261215-3fa91c07-D1-01-v1" },
+        { "name": "calendar_id", "type": "string", "required": true, "fk": "content_calendar.calendar_id", "example": "CAL-CMP-20261215-3fa91c07-D1-01" },
+        { "name": "campaign_id", "type": "string", "required": true, "fk": "campaigns.campaign_id", "example": "CMP-20261215-3fa91c07" },
+        { "name": "version", "type": "number", "required": true, "rule": "integer >= 1", "example": 1 },
+        { "name": "format", "type": "string", "required": true, "enum": ["feed_post", "carousel", "story", "reel"], "example": "carousel" },
+        { "name": "hook", "type": "string", "required": true, "rule": "<= 90 chars", "example": "Still typing the same reply 50 times a day?" },
+        { "name": "caption", "type": "string", "required": true, "rule": "<= 2,200 chars (Instagram limit); no fabricated claims", "example": "Many shops answer the same questions on WhatsApp every day…" },
+        { "name": "cta", "type": "string", "required": true, "rule": "<= 60 chars, soft CTA", "example": "Follow for simple automation tips" },
+        { "name": "hashtags", "type": "string", "required": true, "json": true, "rule": "JSON array, 3-15 tags, each ^#[A-Za-z0-9_]+$; total with caption <= 30 tags", "example": "[\"#SmallBusinessPakistan\",\"#WhatsAppBusiness\"]" },
+        { "name": "carousel_slides", "type": "string", "required": false, "json": true, "rule": "JSON array of {title, body} (3-10) when format=carousel", "example": "[{\"title\":\"Problem\",\"body\":\"…\"}]" },
+        { "name": "reel_script", "type": "string", "required": false, "json": true, "rule": "JSON {duration_seconds, scenes:[{seconds, on_screen_text, voiceover, visual}]} when format=reel", "example": "{\"duration_seconds\":20,\"scenes\":[]}" },
+        { "name": "alt_text", "type": "string", "required": true, "rule": "<= 300 chars accessibility description", "example": "Graphic listing three WhatsApp messages a shop can automate." },
+        { "name": "source", "type": "string", "required": true, "enum": ["ai_generated", "template_fallback", "manual_edit"], "example": "ai_generated" },
+        { "name": "model", "type": "string", "required": false, "example": "gemini-3.8-flash" },
+        { "name": "prompt_version", "type": "string", "required": true, "example": "v1" },
+        { "name": "quality_score", "type": "number", "required": true, "rule": "0-100 from automated checks (not an AI opinion)", "example": 92 },
+        { "name": "quality_issues", "type": "string", "required": true, "json": true, "rule": "JSON array of check failures; [] when clean", "example": "[]" },
+        { "name": "status", "type": "string", "required": true, "enum": ["draft", "validated", "needs_review", "rejected", "approved"], "example": "validated" },
+        { "name": "content_hash", "type": "string", "required": true, "rule": "sha256 of hook+caption+slides+script", "example": "a41f…" },
+        { "name": "created_at", "type": "date", "required": true, "example": "2026-12-12T11:40:00+05:00" }
+      ]
+    },
+    {
+      "key": "creative_assets",
+      "sheet_tab": "Creative Assets",
+      "description": "HTML/PNG creatives from WF-04 and the host render script.",
+      "columns": [
+        { "name": "asset_id", "type": "string", "pk": true, "required": true, "rule": "AST-<content_id>-<variant>-<nn>", "example": "AST-CNT-CAL-CMP-20261215-3fa91c07-D1-01-v1-feed-01" },
+        { "name": "content_id", "type": "string", "required": true, "fk": "generated_content.content_id", "example": "CNT-CAL-CMP-20261215-3fa91c07-D1-01-v1" },
+        { "name": "campaign_id", "type": "string", "required": true, "fk": "campaigns.campaign_id", "example": "CMP-20261215-3fa91c07" },
+        { "name": "asset_type", "type": "string", "required": true, "enum": ["feed", "carousel_slide", "story", "reel_cover"], "example": "feed" },
+        { "name": "template_id", "type": "string", "required": true, "rule": "templates/<dir>/<file> without extension", "example": "feed-post/feed-post" },
+        { "name": "width", "type": "number", "required": true, "enum": [1080], "example": 1080 },
+        { "name": "height", "type": "number", "required": true, "enum": [1350, 1920], "example": 1350 },
+        { "name": "html_path", "type": "string", "required": true, "rule": "path relative to assets/generated", "example": "CMP-20261215-3fa91c07/html/AST-…-feed-01.html" },
+        { "name": "png_path", "type": "string", "required": false, "rule": "set after npm run render", "example": "CMP-20261215-3fa91c07/png/AST-…-feed-01.png" },
+        { "name": "png_sha256", "type": "string", "required": false, "example": "5d0c…" },
+        { "name": "drive_file_id", "type": "string", "required": false, "rule": "only when Google Drive is connected", "example": "" },
+        { "name": "render_status", "type": "string", "required": true, "enum": ["html_ready", "rendered", "uploaded", "failed"], "example": "html_ready" },
+        { "name": "created_at", "type": "date", "required": true, "example": "2026-12-12T11:45:00+05:00" }
+      ]
+    },
+    {
+      "key": "publishing_logs",
+      "sheet_tab": "Publishing Logs",
+      "description": "Approval and publishing record (WF-05). publish_key is unique so the same content is never published twice to the same placement.",
+      "columns": [
+        { "name": "publish_key", "type": "string", "pk": true, "required": true, "rule": "<content_id>|<placement>", "example": "CNT-CAL-CMP-20261215-3fa91c07-D1-01-v1|feed" },
+        { "name": "content_id", "type": "string", "required": true, "fk": "generated_content.content_id", "example": "CNT-CAL-CMP-20261215-3fa91c07-D1-01-v1" },
+        { "name": "campaign_id", "type": "string", "required": true, "fk": "campaigns.campaign_id", "example": "CMP-20261215-3fa91c07" },
+        { "name": "placement", "type": "string", "required": true, "enum": ["feed", "story", "reel"], "example": "feed" },
+        { "name": "asset_ids", "type": "string", "required": true, "json": true, "rule": "JSON array of creative_assets.asset_id", "example": "[\"AST-…-feed-01\"]" },
+        { "name": "approval_status", "type": "string", "required": true, "enum": ["pending", "approved", "rejected", "changes_requested"], "example": "pending" },
+        { "name": "approved_by", "type": "string", "required": false, "rule": "name/initials typed in the approval form", "example": "" },
+        { "name": "approved_at", "type": "date", "required": false, "example": "" },
+        { "name": "method", "type": "string", "required": true, "enum": ["manual_meta_business_suite", "instagram_graph_api"], "example": "manual_meta_business_suite" },
+        { "name": "publish_status", "type": "string", "required": true, "enum": ["not_started", "prepared", "scheduled_manually", "published", "failed"], "example": "not_started" },
+        { "name": "scheduled_for", "type": "date", "required": false, "example": "2026-12-15T19:00:00+05:00" },
+        { "name": "published_at", "type": "date", "required": false, "rule": "only from API response or owner confirmation", "example": "" },
+        { "name": "ig_media_id", "type": "string", "required": false, "rule": "only from Instagram API response", "example": "" },
+        { "name": "permalink", "type": "string", "required": false, "example": "" },
+        { "name": "error_message", "type": "string", "required": false, "example": "" },
+        { "name": "updated_at", "type": "date", "required": true, "example": "2026-12-12T12:00:00+05:00" }
+      ]
+    },
+    {
+      "key": "ad_analytics",
+      "sheet_tab": "Ad Analytics",
+      "description": "Raw advertising metrics exactly as reported by Meta (API or Ads Manager CSV export). Never estimated.",
+      "columns": [
+        { "name": "record_id", "type": "string", "pk": true, "required": true, "rule": "ADR-<report_date>-<8 hex of sha256(campaign|adset|ad|date)>", "example": "ADR-2026-12-15-77b2e0aa" },
+        { "name": "campaign_id", "type": "string", "required": true, "fk": "campaigns.campaign_id", "example": "CMP-20261215-3fa91c07" },
+        { "name": "report_date", "type": "date", "required": true, "rule": "YYYY-MM-DD, within campaign dates", "example": "2026-12-15" },
+        { "name": "meta_campaign_name", "type": "string", "required": true, "example": "Awareness Pilot" },
+        { "name": "ad_set_name", "type": "string", "required": false, "example": "PK 25-45 Business" },
+        { "name": "ad_name", "type": "string", "required": false, "example": "D1 Carousel WhatsApp" },
+        { "name": "content_id", "type": "string", "required": false, "fk": "generated_content.content_id", "rule": "manual mapping of ad to content", "example": "" },
+        { "name": "source", "type": "string", "required": true, "enum": ["meta_marketing_api", "csv_import", "manual_entry"], "example": "csv_import" },
+        { "name": "currency", "type": "string", "required": true, "enum": ["PKR"], "example": "PKR" },
+        { "name": "amount_spent", "type": "number", "required": false, "rule": ">= 0; null if not reported", "example": 395.5 },
+        { "name": "reach", "type": "number", "required": false, "rule": "integer >= 0 or null", "example": null },
+        { "name": "impressions", "type": "number", "required": false, "rule": "integer >= reach or null", "example": null },
+        { "name": "profile_visits", "type": "number", "required": false, "rule": "integer >= 0 or null", "example": null },
+        { "name": "link_clicks", "type": "number", "required": false, "rule": "integer >= 0 or null", "example": null },
+        { "name": "post_engagement", "type": "number", "required": false, "rule": "integer >= 0 or null", "example": null },
+        { "name": "results", "type": "number", "required": false, "rule": ">= 0 or null", "example": null },
+        { "name": "result_type", "type": "string", "required": false, "rule": "as named by Ads Manager, e.g. Reach, Post engagement", "example": "" },
+        { "name": "cost_per_result_reported", "type": "number", "required": false, "rule": "as reported by Meta; computed values live in daily_performance", "example": null },
+        { "name": "import_batch_id", "type": "string", "required": true, "rule": "IMP-<timestamp>-<file sha256 8 hex>; same file cannot be imported twice", "example": "IMP-20261216T090000-1c2d3e4f" },
+        { "name": "imported_at", "type": "date", "required": true, "example": "2026-12-16T09:00:00+05:00" }
+      ]
+    },
+    {
+      "key": "daily_performance",
+      "sheet_tab": "Daily Performance",
+      "description": "Per-day KPIs computed by WF-07 from ad_analytics using the formulas in docs/DATA_DICTIONARY.md. Null when inputs are missing.",
+      "columns": [
+        { "name": "perf_id", "type": "string", "pk": true, "required": true, "rule": "PRF-<campaign_id>-<report_date>", "example": "PRF-CMP-20261215-3fa91c07-2026-12-15" },
+        { "name": "campaign_id", "type": "string", "required": true, "fk": "campaigns.campaign_id", "example": "CMP-20261215-3fa91c07" },
+        { "name": "report_date", "type": "date", "required": true, "example": "2026-12-15" },
+        { "name": "day_number", "type": "number", "required": true, "example": 1 },
+        { "name": "spend", "type": "number", "required": false, "example": null },
+        { "name": "cumulative_spend", "type": "number", "required": false, "example": null },
+        { "name": "budget_used_pct", "type": "number", "required": false, "rule": "cumulative_spend / budget_total * 100", "example": null },
+        { "name": "reach", "type": "number", "required": false, "example": null },
+        { "name": "impressions", "type": "number", "required": false, "example": null },
+        { "name": "engagement", "type": "number", "required": false, "example": null },
+        { "name": "link_clicks", "type": "number", "required": false, "example": null },
+        { "name": "profile_visits", "type": "number", "required": false, "example": null },
+        { "name": "results", "type": "number", "required": false, "example": null },
+        { "name": "engagement_rate_reach_pct", "type": "number", "required": false, "rule": "engagement / reach * 100", "example": null },
+        { "name": "engagement_rate_impr_pct", "type": "number", "required": false, "rule": "engagement / impressions * 100", "example": null },
+        { "name": "ctr_pct", "type": "number", "required": false, "rule": "link_clicks / impressions * 100", "example": null },
+        { "name": "cpm", "type": "number", "required": false, "rule": "spend / impressions * 1000", "example": null },
+        { "name": "cpc", "type": "number", "required": false, "rule": "spend / link_clicks", "example": null },
+        { "name": "cost_per_result", "type": "number", "required": false, "rule": "spend / results (results > 0)", "example": null },
+        { "name": "frequency", "type": "number", "required": false, "rule": "impressions / reach", "example": null },
+        { "name": "data_completeness", "type": "string", "required": true, "enum": ["complete", "partial", "missing"], "example": "missing" },
+        { "name": "missing_fields", "type": "string", "required": true, "json": true, "example": "[\"reach\",\"impressions\"]" },
+        { "name": "computed_at", "type": "date", "required": true, "example": "2026-12-16T09:05:00+05:00" }
+      ]
+    },
+    {
+      "key": "analysis_insights",
+      "sheet_tab": "Analysis Insights",
+      "system": true,
+      "description": "Supporting table. WF-07 output, kept separate from metrics: every row is labelled as a calculated fact or an AI-generated opinion.",
+      "columns": [
+        { "name": "insight_id", "type": "string", "pk": true, "required": true, "rule": "INS-<campaign_id>-<run timestamp>-<nn>", "example": "INS-CMP-20261215-3fa91c07-20261220T100000-01" },
+        { "name": "campaign_id", "type": "string", "required": true, "fk": "campaigns.campaign_id", "example": "CMP-20261215-3fa91c07" },
+        { "name": "insight_type", "type": "string", "required": true, "enum": ["calculated_fact", "ai_opinion", "recommendation", "data_gap"], "example": "calculated_fact" },
+        { "name": "statement", "type": "string", "required": true, "example": "Day 2 had the highest engagement rate by reach (n/a until data is imported)." },
+        { "name": "evidence", "type": "string", "required": false, "json": true, "rule": "metric values the statement relies on", "example": "{}" },
+        { "name": "model", "type": "string", "required": false, "example": "" },
+        { "name": "created_at", "type": "date", "required": true, "example": "2026-12-20T10:00:00+05:00" }
+      ]
+    },
+    {
+      "key": "execution_log",
+      "sheet_tab": "Execution Log",
+      "system": true,
+      "description": "Supporting table. One row per workflow run step worth auditing (start, success, skip-as-duplicate).",
+      "columns": [
+        { "name": "log_id", "type": "string", "pk": true, "required": true, "rule": "LOG-<n8n execution id>-<step>", "example": "LOG-1234-done" },
+        { "name": "workflow", "type": "string", "required": true, "example": "WF-01 | Campaign Initialization" },
+        { "name": "execution_id", "type": "string", "required": true, "example": "1234" },
+        { "name": "level", "type": "string", "required": true, "enum": ["info", "warn", "error"], "example": "info" },
+        { "name": "event", "type": "string", "required": true, "example": "campaign_initialized" },
+        { "name": "entity_id", "type": "string", "required": false, "example": "CMP-20261215-3fa91c07" },
+        { "name": "message", "type": "string", "required": true, "rule": "no secrets, no personal data", "example": "Campaign created" },
+        { "name": "logged_at", "type": "date", "required": true, "example": "2026-12-12T11:30:00+05:00" }
+      ]
+    },
+    {
+      "key": "error_log",
+      "sheet_tab": "Error Log",
+      "system": true,
+      "description": "Supporting table written by WF-99 for any failed workflow execution.",
+      "columns": [
+        { "name": "error_id", "type": "string", "pk": true, "required": true, "rule": "ERR-<execution id>", "example": "ERR-1240" },
+        { "name": "workflow", "type": "string", "required": true, "example": "WF-03 | AI Content Generator" },
+        { "name": "execution_id", "type": "string", "required": true, "example": "1240" },
+        { "name": "failed_node", "type": "string", "required": false, "example": "Call Gemini API" },
+        { "name": "error_message", "type": "string", "required": true, "rule": "truncated to 1,000 chars; secrets redacted", "example": "429 RESOURCE_EXHAUSTED" },
+        { "name": "execution_mode", "type": "string", "required": false, "example": "manual" },
+        { "name": "occurred_at", "type": "date", "required": true, "example": "2026-12-12T11:50:00+05:00" }
+      ]
+    }
+  ]
+}

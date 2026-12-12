@@ -1,0 +1,107 @@
+# AI Marketing Automation — n8n Community Edition (SQLite), local-only.
+# Secrets live in .env (chmod 600, git-ignored). See SECURITY.md.
+
+name: insta-campaign
+
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:?set N8N_VERSION in .env}
+    container_name: insta-campaign-n8n
+    restart: unless-stopped
+
+    # Loopback only: reachable from this laptop, never from the LAN/Internet.
+    ports:
+      - "127.0.0.1:5678:5678"
+
+    env_file:
+      - .env
+    environment:
+      # --- Locale / URLs ---
+      TZ: Asia/Karachi
+      GENERIC_TIMEZONE: Asia/Karachi
+      N8N_HOST: localhost
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      N8N_LISTEN_ADDRESS: 0.0.0.0          # inside the container; host binding above restricts to 127.0.0.1
+      N8N_WEBHOOK_URL: http://localhost:5678/
+      N8N_EDITOR_BASE_URL: http://localhost:5678/
+      # Plain HTTP on loopback only; secure cookies would require HTTPS.
+      N8N_SECURE_COOKIE: "false"
+
+      # --- Database: built-in SQLite ---
+      DB_TYPE: sqlite
+      DB_SQLITE_POOL_SIZE: "2"
+      DB_SQLITE_VACUUM_ON_STARTUP: "false"
+
+      # --- Telemetry & phone-home disabled ---
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_DIAGNOSTICS_CONFIG_FRONTEND: ""
+      N8N_DIAGNOSTICS_CONFIG_BACKEND: ""
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_HIRING_BANNER_ENABLED: "false"
+      N8N_AI_ENABLED: "false"
+      EXTERNAL_FRONTEND_HOOKS_URLS: ""
+
+      # --- Hardening ---
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
+      N8N_PUBLIC_API_SWAGGERUI_DISABLED: "true"
+      # File nodes may only touch this folder; ~/.n8n (DB, key copy) stays blocked.
+      N8N_RESTRICT_FILE_ACCESS_TO: /home/node/.n8n-files
+      N8N_BLOCK_FILE_ACCESS_TO_N8N_FILES: "true"
+
+      # --- Execution data retention (keeps SQLite small) ---
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "336"       # hours (14 days)
+      EXECUTIONS_DATA_PRUNE_MAX_COUNT: "5000"
+      EXECUTIONS_TIMEOUT: "600"            # seconds; default per-workflow timeout
+      EXECUTIONS_TIMEOUT_MAX: "1800"
+
+      # --- Logging (to container stdout; rotated below) ---
+      N8N_LOG_LEVEL: info
+      N8N_LOG_OUTPUT: console
+
+    # Persistent data kept inside the project directory (bind mounts, chmod 700).
+    # Workflow file access is limited to /home/node/.n8n-files (N8N_RESTRICT_FILE_ACCESS_TO):
+    # config/ and templates/ are read-only; only assets/generated/ is writable.
+    # .env, the database and backups are never mounted there.
+    volumes:
+      - ./data/n8n:/home/node/.n8n
+      - ./config:/home/node/.n8n-files/config:ro
+      - ./templates:/home/node/.n8n-files/templates:ro
+      - ./assets/generated:/home/node/.n8n-files/generated
+
+    networks:
+      - n8n-net
+
+    # No Docker socket, no privileged mode, no extra capabilities.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+    # Resource limits (laptop-friendly).
+    mem_limit: 1536m
+    mem_reservation: 384m
+    cpus: 2.0
+    pids_limit: 512
+
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:5678/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+networks:
+  n8n-net:
+    name: insta-campaign-net
+    driver: bridge

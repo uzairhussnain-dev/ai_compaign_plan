@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="render:size" content="{{width}}x{{height}}">
+<meta name="render:template" content="{{template_id}}">
+<title>{{headline}}</title>
+<style id="brand-tokens">{{{brand_css}}}</style>
+<style id="shared">{{{shared_css}}}</style>
+<style>
+  /* The profile grid shows the centre 1080x1350 (y 285-1635): all key text lives there. */
+  .canvas{background:var(--c-primary-dark)}
+  .dots{background-image:radial-gradient(color-mix(in srgb,var(--c-on-primary) 14%,transparent) 2.2px,transparent 2.6px)}
+  .glow{right:-420px;bottom:-300px;width:1200px;height:1200px;background:radial-gradient(circle,color-mix(in srgb,var(--c-accent) 26%,transparent),transparent 62%)}
+  .motif{left:120px;top:360px;width:840px;height:624px;opacity:.5}
+  .safe{position:absolute;left:80px;right:80px;top:1010px;bottom:330px;display:flex;flex-direction:column;justify-content:flex-start;gap:30px;z-index:2}
+  .wordmark{color:var(--c-on-primary)}
+  .headline{color:var(--c-on-primary)}
+  .eyebrow{color:var(--c-accent)}
+  .label{align-self:flex-start;font-size:26px;font-weight:700;color:var(--c-primary-dark);background:var(--c-on-primary);border-radius:999px;padding:10px 22px}
+  .topbar{top:300px}
+</style>
+</head>
+<body>
+<main class="canvas">
+  <div class="glow"></div>
+  <div class="dots"></div>
+  <div class="motif">{{{motif_svg}}}</div>
+  <header class="topbar"><div class="wordmark">{{brand_name}}</div></header>
+  <section class="safe">
+    {{#episode_label}}<div class="label">{{episode_label}}</div>{{/episode_label}}
+    {{#eyebrow}}<div class="eyebrow">{{eyebrow}}</div>{{/eyebrow}}
+    <h1 class="headline {{headline_class}}">{{headline}}</h1>
+  </section>
+</main>
+</body>
+</html>
