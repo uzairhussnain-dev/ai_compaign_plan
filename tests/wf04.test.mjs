@@ -74,6 +74,15 @@ test('10 posts become 18 creatives with exact sizes, templates and paths', async
   for (const a of job.assets) assert.doesNotMatch(a.html, /<script|\{\{|undefined|>null</i);
 });
 
+test('no cut-off cover titles, and question stories contain their answer', async () => {
+  const html = Object.fromEntries(JSON.parse((await plan()).job_json).assets.map((a) => [a.asset_id.split('-').slice(-5).join('-'), a.html]));
+  const headline = (h) => h.match(/<h1[^>]*>([^<]*)<\/h1>/)[1];
+  for (const h of Object.values(html)) assert.doesNotMatch(headline(h), /…/);
+  assert.equal(headline(html['D3-02-v1-carousel-01']), 'Where leads get lost: from Instagram DMs to one simple follow-up list (example)');
+  assert.match(html['D2-01-v1-story-01'], /With quick replies you still tap send\. Automation sends the message for you\./);
+  assert.match(html['D1-01-v1-story-01'], /Reply with your answer/);
+});
+
 test('logo: same file as assets/brand, plain shapes only, on every design', async () => {
   const logo = text('templates/_shared/logo.svg');
   assert.equal(logo, text(brand.visual.logo.file));
@@ -190,13 +199,13 @@ test('worst-case text lengths still fit every design', { skip: !chromium && 'no 
       hook: fill(hookLength),
       cta: fill(40),
       caption: [fill(hookLength), fill(300), ...(points ? [`• ${fill(60)}: x\n• ${fill(60)}: x\n• ${fill(60)}: x`] : [])].join('\n\n'),
-      carousel_slides: format === 'carousel' ? JSON.stringify(Array.from({ length: 3 }, () => ({ title: fill(Math.min(60, hookLength)), body: fill(260) }))) : null,
+      carousel_slides: format === 'carousel' ? JSON.stringify(Array.from({ length: 3 }, (_, i) => ({ title: i === 0 && hookLength > 60 ? `${fill(59)}…` : fill(Math.min(60, hookLength)), body: fill(260) }))) : null,
     };
   };
-  const rows = [38, 70, 90].flatMap((n) => [one('feed_post', n, true), one('feed_post', n, false), one('story', n, false), one('reel', n, false), ...(n < 90 ? [one('carousel', n, false)] : [])]);
+  const rows = [38, 70, 90].flatMap((n) => [one('feed_post', n, true), one('feed_post', n, false), one('story', n, false), one('reel', n, false), one('carousel', n, false)]);
   const slots = rows.map((r) => ({ ...calendar.find((s) => r.calendar_id.startsWith(s.calendar_id)), calendar_id: r.calendar_id }));
   const p = await plan({ rows, slots });
-  assert.equal(p.counts.assets, 18);
+  assert.equal(p.counts.assets, 21);
   const dir = mkdtempSync(join(tmp, 'long-'));
   writeFileSync(join(dir, `${campaign.campaign_id}.render-job.json`), p.job_json);
   render(dir);

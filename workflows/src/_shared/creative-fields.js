@@ -22,7 +22,8 @@ function creativeSpecs(row, slot, brand) {
   const eyebrow = fitLine((slot && slot.content_pillar) || label || 'Automation basics', 40);
   const parts = String(row.caption).split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   const isCta = (p) => p.replace(/[.!]$/, '') === row.cta;
-  const intro = parts.find((p) => p !== row.hook && !p.startsWith('•') && !isCta(p)) || null;
+  const prose = parts.filter((p) => p !== row.hook && !p.startsWith('•') && !isCta(p));
+  const intro = prose[0] || null;
   const points = parts.filter((p) => p.startsWith('•')).flatMap((p) => p.split('\n')).map((l) => fitLine(l.replace(/^•\s*/, '').split(': ')[0], 44)).filter(Boolean).slice(0, 3);
   const make = (variant, n, asset_type, template_id, fields) => ({
     asset_id: `AST-${row.content_id}-${variant}-${pad2(n)}`,
@@ -34,7 +35,9 @@ function creativeSpecs(row, slot, brand) {
     return [make('feed', 1, 'feed', 'feed-post/feed-post', { service_label: label, eyebrow, headline: row.hook, body: points.length ? null : fitLine(intro, 140), points: points.length ? points : null, cta: row.cta, footer_note: 'Practical automation tips' })];
   }
   if (row.format === 'story') {
-    return [make('story', 1, 'story', 'story/story', { eyebrow, headline: row.hook, body: intro ? fitLine(intro, 170) : null, cta: row.cta })];
+    // Instagram shows no caption on stories, so a question in the headline is answered in the image.
+    const text = row.hook.includes('?') && prose.length > 1 ? prose[prose.length - 1] : intro;
+    return [make('story', 1, 'story', 'story/story', { eyebrow, headline: row.hook, body: text ? fitLine(text, 170) : null, cta: row.cta })];
   }
   if (row.format === 'reel') return [make('reel', 1, 'reel_cover', 'reels/reel-cover', { eyebrow, headline: row.hook })];
   if (row.format === 'carousel') {
@@ -50,7 +53,8 @@ function creativeSpecs(row, slot, brand) {
         slide_total: slides.length,
         slide_index_label: kind === 'content' ? pad2(i) : null,
         eyebrow: kind === 'cover' ? label || eyebrow : null,
-        title: s.title,
+        // Slide titles are cut at 60 characters; the cover has room for the full headline.
+        title: kind === 'cover' && /…$/.test(s.title) ? row.hook : s.title,
         body: fitLine(body, { cover: 170, content: 260, cta: 180 }[kind]),
         cta: kind === 'cta' ? row.cta : null,
       });

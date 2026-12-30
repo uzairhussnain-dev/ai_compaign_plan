@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style id="brand-tokens">{{{brand_css}}}</style>
+<style id="shared">{{{shared_css}}}</style>
+<style>
+  /* Reel video, captured frame by frame by scripts/render-reels.mjs. Instagram covers about the
+     top 270px and everything below about 1250px, so all text stays between those lines. */
+  .canvas{background:linear-gradient(150deg,var(--c-primary-dark),color-mix(in srgb,var(--c-primary-dark) 78%,var(--c-primary)))}
+  .dots{background-image:radial-gradient(color-mix(in srgb,var(--c-on-primary) 13%,transparent) 2.2px,transparent 2.6px)}
+  .glow{right:-420px;bottom:-260px;width:1300px;height:1300px;background:radial-gradient(circle,color-mix(in srgb,var(--c-accent) 24%,transparent),transparent 62%);animation:drift 13s ease-in-out infinite alternate}
+  .topbar{top:270px}
+  .wordmark{color:var(--c-on-primary);font-size:40px}
+  .topbar .logo{width:76px;height:76px;border-radius:22px;box-shadow:0 0 0 2px color-mix(in srgb,var(--c-on-primary) 16%,transparent)}
+  .scene{position:absolute;inset:0;visibility:hidden;animation:show var(--len) linear var(--start)}
+  .scene.last{animation-fill-mode:forwards}
+  .in{animation:rise .5s cubic-bezier(.2,.8,.3,1) calc(var(--start) + var(--d,0s)) both,leave .28s ease-in calc(var(--start) + var(--len) - .28s) forwards}
+  .last .in{animation:rise .5s cubic-bezier(.2,.8,.3,1) calc(var(--start) + var(--d,0s)) both}
+  .text{position:absolute;left:80px;right:110px;top:400px;height:850px;display:flex;flex-direction:column;justify-content:center;gap:40px}
+  .headline{color:var(--c-on-primary);font-size:98px;line-height:1.06}
+  .long{font-size:80px}
+  .body{color:color-mix(in srgb,var(--c-on-primary) 82%,transparent);font-size:50px;line-height:1.38}
+  .num{width:128px;height:128px;border-radius:38px;background:var(--c-primary);color:var(--c-on-primary);font-family:var(--f-heading);font-weight:800;font-size:66px;display:flex;align-items:center;justify-content:center}
+  .num.wide{width:auto;align-self:flex-start;height:104px;padding:0 40px;font-size:52px;border-radius:52px}
+  .opening{top:810px;height:440px;justify-content:flex-start}
+  .art{position:absolute;left:130px;top:400px;width:520px;height:386px}
+  .art svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+  .art .motif-svg{opacity:.75}
+  .flow circle{fill:var(--c-accent);offset-rotate:0deg;animation:flow 2.6s linear infinite}
+  .f1{offset-path:path('M150 110 C 250 110, 250 260, 330 260')}
+  .f2{offset-path:path('M450 260 C 530 260, 530 110, 590 110')}
+  .f3{offset-path:path('M450 260 C 530 260, 530 410, 590 410')}
+  .flow .f2,.flow .f3{animation-delay:1.3s}
+  .closing{gap:46px}
+  .closing .logo{width:190px;height:190px;border-radius:54px;box-shadow:0 0 0 3px color-mix(in srgb,var(--c-on-primary) 16%,transparent)}
+  .closing .headline{font-size:84px}
+  .handle{align-self:flex-start;font-size:46px;font-weight:700;color:var(--c-on-primary);background:var(--c-primary);border-radius:999px;padding:24px 48px}
+  @keyframes show{from,to{visibility:visible}}
+  @keyframes rise{from{opacity:0;transform:translateY(46px)}to{opacity:1;transform:none}}
+  @keyframes leave{to{opacity:0;transform:translateY(-26px)}}
+  @keyframes drift{to{transform:translate(-150px,-120px)}}
+  @keyframes flow{0%{offset-distance:0%;opacity:0}15%,85%{opacity:1}100%{offset-distance:100%;opacity:0}}
+</style>
+</head>
+<body>
+<main class="canvas">
+  <div class="glow"></div>
+  <div class="dots"></div>
+  <header class="topbar"><div class="wordmark"><span class="logo">{{{logo_svg}}}</span>{{brand_name}}</div></header>
+  {{#opening}}<section class="scene" style="--start:{{start}}s;--len:{{len}}s">
+    <div class="art in">{{{motif_svg}}}<svg class="flow" viewBox="0 0 700 520"><circle class="f1" r="13"/><circle class="f2" r="13"/><circle class="f3" r="13"/></svg></div>
+    <div class="text opening"><h1 class="headline in {{size}}" style="--d:.1s">{{title}}</h1></div>
+  </section>{{/opening}}
+  {{#points}}<section class="scene" style="--start:{{start}}s;--len:{{len}}s">
+    <div class="text"><div class="num in {{wide}}">{{badge}}</div><h1 class="headline in {{size}}" style="--d:.12s">{{title}}</h1><p class="body in" style="--d:.45s">{{body}}</p></div>
+  </section>{{/points}}
+  {{#closing}}<section class="scene last" style="--start:{{start}}s;--len:{{len}}s">
+    <div class="text closing"><span class="logo in">{{{logo_svg}}}</span><h1 class="headline in" style="--d:.12s">{{title}}</h1><p class="body in" style="--d:.35s">{{body}}</p><div class="handle in" style="--d:.55s">{{handle}}</div></div>
+  </section>{{/closing}}
+</main>
+</body>
+</html>

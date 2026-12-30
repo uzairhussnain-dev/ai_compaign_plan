@@ -10,6 +10,7 @@
   },
   "scripts": {
     "render": "node scripts/render.mjs",
+    "reels": "node scripts/render-reels.mjs",
     "render:samples": "node scripts/render.mjs --samples",
     "validate": "node scripts/validate-config.mjs",
     "docs:data": "node scripts/gen-data-dictionary.mjs",

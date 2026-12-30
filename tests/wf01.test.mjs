@@ -106,7 +106,7 @@ test('valid run: deterministic id, dates, rows ready for WF-00', async () => {
 });
 
 test('defaults: manual run reads config only, prefix from settings', async () => {
-  const r = await validate(null);
+  const r = await validate(null, { 1: (c) => { c.start_date = null; } });
   assert.equal(r.valid, false);
   assert.match(r.errors.join(' '), /start_date is required/);
   const ok = await validate(null, { 1: (c) => { c.start_date = '2099-12-15'; } });

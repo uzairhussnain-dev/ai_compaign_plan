@@ -39,7 +39,7 @@ Open **WF-05** in the n8n editor. Your decisions go into the node **Manual Run I
 
 Between steps 3 and 4 you create each post yourself in **Meta Business Suite**, using the text and image files listed in `assets/generated/<campaign_id>.publishing-package.json`. To check the package first: `node scripts/check-package.mjs <that file>`.
 
-Look at the PNGs in `assets/generated/<campaign_id>/png/` and read each caption before you approve. If the text or an image changes afterwards, WF-05 asks for a new approval. Reels need a video: make it from the script in the package and use the image as its cover.
+Look at the PNGs in `assets/generated/<campaign_id>/png/` and read each caption before you approve. If the text or an image changes afterwards, WF-05 asks for a new approval. Reels need a video: `npm run reels -- assets/generated/<campaign_id>.publishing-package.json` makes one per approved Reel in `assets/generated/<campaign_id>/reels/` (needs ffmpeg and python3-numpy). Scripts with their own design in `templates/reels/motion/` become animated videos with an original soundtrack (about 7 minutes each); others become simple silent ones. Use the image as the cover.
 
 Nothing is ever published automatically, and a post marked as published can't be packaged again.
 

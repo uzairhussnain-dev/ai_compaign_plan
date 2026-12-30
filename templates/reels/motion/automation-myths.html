@@ -1,0 +1,243 @@
+<!-- opening: Is automation only for big companies? An honest answer for small businesses -->
+<style>
+  .three{transform-style:preserve-3d}
+  .face{position:absolute;left:0;bottom:0;backface-visibility:hidden}
+  .front{background:linear-gradient(180deg,rgba(5,9,22,0) 40%,rgba(5,9,22,.85)),repeating-linear-gradient(0deg,#1D3260 0 24px,transparent 24px 56px),repeating-linear-gradient(90deg,#1D3260 0 18px,transparent 18px 46px),linear-gradient(120deg,#FFD98A,#FFF1C9 40%,#7FB4FF);box-shadow:inset 0 0 0 3px #4470C8}
+  .sideL,.sideR{background:linear-gradient(180deg,rgba(5,9,22,.25) 30%,rgba(5,9,22,.92)),repeating-linear-gradient(0deg,#101D3E 0 24px,transparent 24px 56px),repeating-linear-gradient(90deg,#101D3E 0 22px,transparent 22px 50px),#C99A4B}
+  #road{position:absolute;left:-1500px;top:520px;width:3000px;height:7000px;transform-origin:50% 0;transform:translateZ(600px) rotateX(-90deg);background:repeating-linear-gradient(180deg,transparent 0 170px,#070D1E 170px 300px),linear-gradient(90deg,transparent 49.4%,#7DD3FC 49.4% 50.6%,transparent 50.6%),linear-gradient(90deg,transparent 37.2%,#2563EB 37.2% 37.6%,transparent 37.6% 62.4%,#2563EB 62.4% 62.8%,transparent 62.8%),linear-gradient(90deg,transparent 20%,#070D1E 37%,#070D1E 63%,transparent 80%)}
+  #tint{position:absolute;inset:0}
+  .stamp{position:absolute;font:900 84px var(--f-heading);letter-spacing:.06em;color:#fff;border-radius:22px;padding:10px 36px 14px;background:linear-gradient(135deg,#FF6B6F,#E11D48);box-shadow:0 30px 70px -14px rgba(225,29,72,.9),0 0 0 7px rgba(255,255,255,.16) inset}
+  .honest{position:absolute;left:72px;top:352px;font-size:40px;background:linear-gradient(135deg,#38BDF8,#2563EB)}
+  .claim{position:absolute;left:72px;top:530px;width:940px;font-size:148px;line-height:1.02}
+  .claim .m{overflow:visible}
+  .shard{position:absolute;left:72px;top:530px;width:940px;background:linear-gradient(135deg,rgba(255,255,255,.34),rgba(148,197,255,.1) 55%,rgba(255,255,255,.26))}
+  .shard .claim{left:0;top:0;text-shadow:none}
+  .crack{position:absolute;left:0;top:470px;width:1080px;height:640px;overflow:visible;filter:drop-shadow(0 0 12px rgba(255,255,255,.7))}
+  .ans{position:absolute;left:72px;top:452px;width:930px;font-weight:700;color:#fff;font-size:55px;line-height:1.22;text-wrap:balance}
+  .orb{position:absolute;left:540px;top:985px;margin:-52px 0 0 -190px;width:380px;height:104px;border-radius:40px;display:grid;place-items:center;font:800 42px var(--f-heading);background:#fff;color:#0F172A;box-shadow:0 30px 60px -20px rgba(0,0,0,.7)}
+  .orb.yes{background:linear-gradient(135deg,#3B82F6,#2563EB);color:#fff}
+  .belt{position:absolute;left:-60px;top:1176px;width:1200px;height:62px;border-radius:31px;background:repeating-linear-gradient(90deg,#1E3A78 0 46px,#14275A 46px 92px);box-shadow:inset 0 0 0 5px #38BDF8,0 40px 90px -10px rgba(56,189,248,.5)}
+  .parcel{position:absolute;left:0;top:1052px;height:104px;padding:0 34px;border-radius:32px;display:grid;place-items:center;font:800 40px var(--f-heading);white-space:nowrap;background:#fff;color:#0F172A;box-shadow:0 26px 50px -18px rgba(0,0,0,.7)}
+  .beam{position:absolute;left:470px;top:880px;width:180px;height:300px;clip-path:polygon(38% 0,62% 0,100% 100%,0 100%);background:linear-gradient(180deg,#A5F3FC,rgba(56,189,248,.12))}
+  .gate{position:absolute;left:500px;top:810px;width:120px;height:78px;border-radius:26px;background:#1E3A78;box-shadow:inset 0 0 0 5px #38BDF8;display:grid;place-items:center}
+  .gate::after{content:"";width:46px;height:22px;border-radius:12px;background:#A5F3FC}
+  .tag{position:absolute;font:800 34px var(--f-heading);white-space:nowrap}
+  .card{position:absolute;background:#fff;color:#0F172A;border-radius:44px;box-shadow:0 60px 110px -30px rgba(0,0,0,.65)}
+  .iris{position:absolute;width:200px;height:200px;border-radius:50%;left:200px;top:1070px}
+  .bokeh{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(125,211,252,.42),rgba(56,189,248,.12) 55%,transparent 70%)}
+  #rays{position:absolute;left:-665px;top:-390px;width:1800px;height:1800px;border-radius:50%;background:repeating-conic-gradient(rgba(56,189,248,.17) 0 9deg,transparent 9deg 24deg);mask-image:radial-gradient(circle,#000 8%,transparent 58%)}
+  .conf{position:absolute;border-radius:5px}
+</style>
+<div id="tint"></div>
+<section class="scene" id="s1" style="perspective:1100px;perspective-origin:50% 55%">
+  <div id="world" class="abs three" style="left:540px;top:1056px;width:0;height:0"><div id="road"></div>
+    <div id="shopAt" class="abs three" style="left:-330px;top:-180px;width:660px;height:700px"><svg id="shop" style="width:660px;height:700px;overflow:visible" viewBox="0 0 330 350">
+      <rect x="22" y="120" width="286" height="230" rx="8" fill="#DCE8FA"/><rect x="22" y="120" width="286" height="40" fill="#0B1120" opacity=".16"/>
+      <rect id="glass" x="42" y="190" width="140" height="112" rx="8" fill="#17305F"/><rect id="lit" x="42" y="190" width="140" height="112" rx="8" fill="#FFE29A"/><path d="M56 290l66-88M82 292l66-88" stroke="#fff" stroke-width="7" opacity=".45"/><path d="M42 268h140" stroke="#B45309" stroke-width="5"/><g fill="#2563EB"><rect x="56" y="238" width="20" height="28" rx="4"/><rect x="84" y="228" width="22" height="38" rx="4" fill="#EF4444"/><rect x="114" y="242" width="24" height="24" rx="4" fill="#16A34A"/><rect x="146" y="232" width="20" height="34" rx="4"/></g>
+      <rect x="208" y="184" width="82" height="166" rx="8" fill="#0B1120"/><rect id="glow" x="208" y="184" width="82" height="166" rx="8" fill="#BDEBFF"/><g id="door"><rect x="208" y="184" width="82" height="166" rx="8" fill="#2563EB"/><rect x="220" y="198" width="58" height="62" rx="6" fill="#93C5FD"/><circle cx="278" cy="276" r="6" fill="#FDE68A"/></g>
+      <g id="sign"><rect x="65" y="26" width="200" height="62" rx="14" fill="#0B1120" stroke="#38BDF8" stroke-width="5"/><text id="open" x="165" y="69" text-anchor="middle" font-family="Inter" font-weight="900" font-size="38" fill="#fff">OPEN</text></g>
+      <g id="awning"><path d="M6 96h318l-16 62H22z" fill="#fff"/><path d="M6 96h45l-7 62H22zM97 96h45l-2 62H93zM188 96h45l5 62h-47zM279 96h45l-16 62h-23z" fill="#EF4444"/><path d="M22 158q12 18 24 0t24 0 24 0 24 0 24 0 24 0 24 0 24 0 24 0 24 0 24 0 22 0" fill="#B91C1C"/></g></svg></div></div>
+  <div class="abs" style="inset:0;background:linear-gradient(180deg,rgba(8,14,32,.92) 22%,rgba(8,14,32,.55) 42%,transparent 58%)"></div>
+  <h1 class="h abs" id="hookA" style="left:72px;top:360px;width:930px;font-size:132px"></h1>
+  <h1 class="h abs hl" id="hookB" style="left:72px;top:360px;width:930px;font-size:124px"></h1>
+</section>
+<section class="scene three" id="mid"></section>
+<script>
+const S = window.SCRIPT.scenes;
+const rnd = (i, n = 0) => ((Math.sin(i * 127.1 + n * 311.7) * 43758.5453) % 1 + 1) % 1;
+background();
+K('.brand', { x: [[0, -400], [0.7, 0, 'outX']] }, 0.05);
+for (let i = 0; i < 7; i++) {
+  const b = el('div', 'bokeh', '#bg'); const z = 90 + rnd(i) * 190;
+  b.style.cssText = `width:${z}px;height:${z}px;left:${rnd(i, 1) * 1000 - 40}px;top:0`;
+  HOOKS.push((t) => { b.style.transform = `translate(${Math.sin(t * 0.5 + i) * 60}px,${2050 - ((rnd(i, 2) * 2300 + t * (90 + z * 0.5)) % 2300)}px)`; });
+}
+// The mood follows the story: red while a myth stands, blue once it is answered.
+HOOKS.push((t) => {
+  let red = 0;
+  for (const m of [4, 10, 16]) if (t >= m && t < m + 2.5) red = Math.min(1, (t - m) / 0.4) * (1 - clamp((t - m - 2) / 0.35));
+  $1('#tint').style.background = `radial-gradient(circle at 50% 40%,rgba(225,29,72,${0.46 * red}),rgba(127,16,46,${0.3 * red}) 55%,transparent 85%)`;
+});
+
+// ---------------------------------------------------------------- 1. one flight: city, street, shop, door
+win('#s1', 0, 4.05);
+[[-1, 0, 300, 900, 260], [1, 60, 280, 1250, 300], [-1, 560, 260, 1350, 280], [1, 680, 320, 820, 260], [-1, 1160, 330, 1050, 300], [1, 1300, 270, 1450, 280], [-1, 1800, 280, 1500, 260], [1, 1920, 310, 980, 280], [-1, 2400, 320, 860, 300], [1, 2560, 280, 1300, 300], [-1, 3050, 300, 1200, 320], [1, 3200, 320, 760, 300]].forEach(([side, z, w, h, d], i) => {
+  const t = el('div', 'abs three', '#world');
+  t.style.cssText = `left:${side < 0 ? -430 - w : 430}px;top:${520 - h}px;width:${w}px;height:${h}px;transform:translateZ(${-z - 500}px)`;
+  const g = document.createElement('div'); g.className = 'abs three'; g.style.cssText = `inset:0;transform-origin:50% 100%`; t.append(g);
+  const face = (c, w2, tf) => { const f = document.createElement('div'); f.className = `face ${c}`; f.style.cssText = `width:${w2}px;height:${h}px;transform:${tf}`; g.append(f); };
+  face('front', w, 'translateZ(0px)');
+  if (side < 0) face('sideR', d, `translateX(${w - d / 2}px) translateZ(${-d / 2}px) rotateY(90deg)`);
+  else face('sideL', d, `translateX(${-d / 2}px) translateZ(${-d / 2}px) rotateY(-90deg)`);
+  K(g, { sy: [[0, 0.02], [0.7, 1, 'back']] }, -0.12 + i * 0.05);
+});
+$1('#shopAt').style.transform = 'translateZ(-4300px)';
+K('#world', {
+  z: [[0, -200], [1.55, 900, 'lin'], [2.55, 4080, 'io'], [3.45, 4180, 'lin'], [4.05, 5330, 'in']],
+  x: [[1.6, 0], [3.4, 0], [4.05, -168, 'in']], y: [[0, 150], [1.55, 70, 'lin'], [2.55, 0, 'io'], [3.4, 0], [4.05, -170, 'in']],
+  r: [[0, -5], [1.4, 2, 'lin'], [2, 7, 'io'], [2.6, 0, 'out']],
+});
+const cut = S[0].on_screen_text.indexOf('?') + 1;
+kinetic('#hookA', S[0].on_screen_text.slice(0, cut), 0.1, { gap: 0.085, out: 1.65 });
+kinetic('#hookB', S[0].on_screen_text.slice(cut).trim(), 2.2, { gap: 0.075, out: 3.35 });
+K('#lit', { o: [[2.6, 0], [2.64, 1, 'hold'], [2.7, 0.2, 'hold'], [2.8, 1, 'hold']] });
+K('#open', { o: [[2.6, 0.15], [2.66, 1, 'hold'], [2.72, 0.2, 'hold'], [2.86, 1, 'hold']] });
+$1('#awning').style.cssText = $1('#sign').style.cssText = 'transform-box:fill-box;transform-origin:50% 0';
+K('#awning', { sy: [[2.45, 0.1], [3.05, 1, 'spring']] });
+K('#sign', { s: [[2.5, 0], [3.1, 1, 'spring']] });
+$1('#door').style.cssText = 'transform-box:fill-box;transform-origin:0 50%';
+K('#door', { sx: [[3.35, 1], [3.75, 0.06, 'in']] });
+K('#flash', { o: [[3.75, 0], [4, 1.3, 'in'], [4.35, 0, 'out']] });
+blur(0, 0.6); blur(1.55, 2.75); blur(3.4, 4.35);
+sfx('impact', 0.03, 0.7); sfx('whoosh', 1.65, 1.1); sfx('riser', 0.55, 0.7); sfx('impact', 2.5, 0.8); sfx('click', 2.62, 0.8); sfx('click', 2.8, 0.8); sfx('fly', 3.15, 1);
+
+// ---------------------------------------------------------------- every myth: slam, stamp, crack, shatter
+win('#mid', 3.98, 22.2);
+const box = (n) => $1(`#m${n}`);
+[1, 2, 3].forEach((n) => {
+  const t = [4, 10, 16][n - 1];
+  const m = el('div', 'abs', '#mid'); m.id = `m${n}`; m.style.cssText = 'inset:0;transform-origin:50% 50% -540px';
+  win(m, n === 1 ? t : t - 0.32, n === 3 ? 22.2 : n === 2 ? t + 6.05 : t + 6.1);
+  const h = el('h1', 'h claim', `#m${n}`); h.id = `h${n}`;
+  const w = words(h, S[n].on_screen_text);
+  w.forEach((x, i) => {
+    K(x, { s: [[0, 5], [0.26, 1, 'in']], o: [[0, 0], [0.16, 1, 'lin']], b: [[0, 18], [0.26, 0, 'in']] }, t + 0.1 + i * 0.12);
+    sfx('thud', t + 0.34 + i * 0.12, 0.5);
+  });
+  blur(t, t + 0.4 + w.length * 0.12);
+  win(h, t - 0.4, t + 2);
+  K(h, { s: [[t + 0.9, 1], [t + 2, 1.05, 'lin']] });
+  const st = el('div', 'stamp', `#m${n}`, `MYTH ${n}`); st.style.cssText = 'left:72px;top:356px';
+  K(st, { s: [[0, 5], [0.2, 1, 'in']], o: [[0, 0], [0.1, 1, 'lin']], r: [[0, 24], [0.2, -5, 'in'], [1.2, -5], [2, 60, 'in']], y: [[1.2, 0], [2, 1700, 'in']], x: [[1.2, 0], [2, -160, 'lin']] }, t + 0.8);
+  win(st, t, t + 2.9); hit(t + 1, 1.1); sfx('impact', t + 1, 1);
+
+  // Cracks run out from the stamp, then the claim breaks along a jittered triangle mesh.
+  const H = h.offsetHeight; const W = 940; const cols = 5; const rowsN = Math.max(3, Math.round(H / 130));
+  const pt = (c, r) => [(c / cols) * W + (c % cols ? (rnd(c * 7 + r, n) - 0.5) * 110 : 0), (r / rowsN) * (H + 30) - 10 + (r % rowsN ? (rnd(c + r * 11, n + 3) - 0.5) * 80 : 0)];
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'crack'); svg.setAttribute('viewBox', '0 470 1080 640'); box(n).append(svg);
+  win(svg, t + 1, t + 2);
+  const line = (a, b, delay) => { const l = document.createElementNS('http://www.w3.org/2000/svg', 'path'); l.setAttribute('d', `M${a[0] + 72} ${a[1] + 530}L${b[0] + 72} ${b[1] + 530}`); l.setAttribute('class', 'draw'); l.setAttribute('pathLength', 1); l.setAttribute('stroke', '#fff'); l.setAttribute('stroke-width', 5); svg.append(l); K(l, { dash: [[0, 1], [0.14, 0, 'out']] }, delay); };
+  const shards = [];
+  for (let r = 0; r < rowsN; r++) for (let c = 0; c < cols; c++) {
+    const [a, b, d, e] = [pt(c, r), pt(c + 1, r), pt(c + 1, r + 1), pt(c, r + 1)];
+    shards.push([a, b, d], [a, d, e]);
+    if (rnd(r * 9 + c, n + 6) > 0.35) line(a, d, t + 1.02 + Math.hypot(c, r) * 0.13);
+    if (rnd(r * 5 + c, n + 9) > 0.55) line(a, b, t + 1.08 + Math.hypot(c, r) * 0.13);
+  }
+  shards.forEach((tri, i) => {
+    const s = el('div', 'shard', `#m${n}`); s.style.height = `${H + 30}px`;
+    const cx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3; const cy = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
+    s.style.clipPath = `polygon(${tri.map(([x, y]) => `${x}px ${y}px`).join(',')})`; s.style.transformOrigin = `${cx}px ${cy}px`;
+    const copy = h.cloneNode(true); copy.removeAttribute('id'); copy.removeAttribute('style'); s.append(copy);
+    win(s, t + 2, t + 2.95);
+    const dx = (cx - W * 0.4) * (1.5 + rnd(i, n)); const up = -120 - rnd(i, 2) * 420;
+    K(s, { x: [[0, 0], [0.95, dx, 'out']], y: [[0, 0], [0.28, up * 0.6, 'out'], [0.95, 1500 + rnd(i, 4) * 500, 'in']], z: [[0, 0], [0.95, 200 + rnd(i, 5) * 900, 'lin']], r: [[0, 0], [0.95, (rnd(i, 6) - 0.5) * 420, 'lin']], rx: [[0, 0], [0.95, (rnd(i, 7) - 0.5) * 540, 'lin']] }, t + 2);
+  });
+  hit(t + 2, 1.4); sfx('shatter', t + 2, 1); sfx('impact', t + 2, 0.8); sfx('crack', t + 1.05, 0.7); blur(t + 1.98, t + 2.8);
+  const ok = el('div', 'pill honest', `#m${n}`, 'Honest answer');
+  K(ok, { s: [[0, 0.2], [0.6, 1, 'spring']], o: [[0, 0], [0.08, 1, 'lin']] }, t + 2.3); sfx('pop', t + 2.3, 0.8);
+  const p = el('p', 'ans', `#m${n}`); p.id = `p${n}`;
+  kinetic(`#p${n}`, S[n].rest, t + 2.35, { gap: 0.045, dur: 0.55 });
+});
+// Changes between myths: a cube turn, then a dive through the robot's eye.
+K('#m1', { ry: [[9.7, 0], [10.3, -92, 'io']], x: [[9.85, 0], [10.1, -700, 'in']], o: [[9.98, 1], [10.08, 0, 'lin']] }); K('#m2', { ry: [[9.7, 92], [10.3, 0, 'io']] });
+blur(9.7, 10.3); sfx('whoosh', 9.55, 1);
+
+// ---------------------------------------------------------------- myth 1: messages orbit the small shop
+const mini = $1('#shop').cloneNode(true); mini.querySelectorAll('[id]').forEach((x) => { x.removeAttribute('id'); x.removeAttribute('style'); });
+mini.id = 'mini'; mini.style.cssText = 'position:absolute;left:325px;top:742px;width:430px;height:456px;overflow:visible;transform-origin:50% 100%'; box(1).append(mini);
+K(mini, { s: [[6.55, 0], [7.15, 1, 'spring']], r: [[6.55, -14], [7.15, 0, 'spring']] }); sfx('pop', 6.6, 1);
+for (let i = 0; i < 6; i++) {
+  const o = el('div', 'orb', '#m1', 'Are you open?'); o.style.display = 'none'; const flip = 7.75 + i * 0.25;
+  HOOKS.push((t) => {
+    if (t < 6.5 || t > 10.4) return;
+    const grow = EASE.back(clamp((t - 6.7 - i * 0.05) / 0.6)); const a = i * (Math.PI / 3) + 0.6 + (t - 6.7) * 1.25 + (1 - grow) * 2;
+    const z = Math.cos(a); const f = clamp((t - flip) / 0.3); const turned = f >= 0.5;
+    o.className = turned ? 'orb yes' : 'orb'; o.textContent = turned ? 'Yes, until 8 PM ✓' : 'Are you open?';
+    o.style.zIndex = z > 0 ? 3 : 1; mini.style.zIndex = 2; o.style.display = grow <= 0 ? 'none' : '';
+    o.style.opacity = 0.5 + 0.5 * clamp((z + 1) / 1.1);
+    o.style.transform = `translate(${Math.sin(a) * 375 * grow}px,${(z * 88 + 25) * grow}px) scale(${(0.72 + 0.26 * z) * Math.max(0.01, grow)}) rotateX(${turned ? (f - 1) * 180 : f * 180}deg)`;
+  });
+  sfx('send', flip + 0.12, 0.6);
+}
+sfx('fly', 6.7, 0.6); blur(6.6, 7.3);
+
+// ---------------------------------------------------------------- myth 2: the robot sorts, people get what matters
+const add = (html, css, id) => { const d = document.createElement('div'); d.className = 'abs'; d.innerHTML = html; d.style.cssText = css; if (id) d.id = id; box(2).append(d); return d; };
+el('div', 'belt', '#m2').id = 'belt'; HOOKS.push((t) => { $1('#belt').style.backgroundPositionX = `${-(t * 330) % 92}px`; });
+el('div', 'beam', '#m2').id = 'beam'; $1('#beam').style.opacity = 0; el('div', 'gate', '#m2').id = 'gate';
+add('<svg viewBox="0 0 100 100" style="width:340px;height:340px;overflow:visible"><g id="bob"><path d="M50 6v18" stroke="#38BDF8" stroke-width="6"/><circle id="bulb" cx="50" cy="5" r="7" fill="#FDE68A"/><rect x="2" y="44" width="10" height="26" rx="5" fill="#38BDF8"/><rect x="88" y="44" width="10" height="26" rx="5" fill="#38BDF8"/><rect x="10" y="22" width="80" height="72" rx="22" fill="#2563EB"/><rect x="18" y="31" width="64" height="35" rx="15" fill="#0B1120"/><g id="eyes"><circle cx="35" cy="48" r="8" fill="#7DD3FC"/><circle cx="65" cy="48" r="8" fill="#7DD3FC"/></g><rect id="mouth" x="34" y="73" width="32" height="13" rx="6.5" fill="#0B1120"/></g></svg>', 'left:50px;top:850px', 'robot');
+add('<svg viewBox="0 0 100 100" style="width:210px;height:210px;overflow:visible"><circle cx="50" cy="50" r="48" fill="rgba(255,255,255,.1)" stroke="rgba(255,255,255,.35)" stroke-width="2"/><path d="M50 77S22 59 22 41a14.5 14.5 0 0 1 28-6 14.5 14.5 0 0 1 28 6c0 18-28 36-28 36z" fill="#FF5A5F"/></svg>', 'left:752px;top:700px', 'team');
+const l1 = el('div', 'tag', '#m2', 'Repeat questions'); l1.style.cssText = 'left:72px;top:786px'; const l2 = el('div', 'tag', '#m2', 'You and your team'); l2.style.cssText = 'left:704px;top:926px';
+K('#robot', { y: [[12.3, 700], [12.95, 0, 'back']], o: [[12.29, 0], [12.3, 1, 'hold']] }); K('#belt', { x: [[12.3, 1300], [12.9, 0, 'outX']] });
+K('#gate', { y: [[12.4, -300], [12.95, 0, 'back']], o: [[12.39, 0], [12.4, 1, 'hold'], [12.41, 1]] }); K('#team', { s: [[12.6, 0], [13.2, 1, 'spring']] });
+K([l1, l2], { o: [[12.9, 0], [13.2, 1, 'lin']] }); sfx('pop', 12.45, 1); sfx('pop', 12.65, 0.9); blur(12.3, 13);
+const seq = [['Timings?', 0], ['I need advice', 1], ['Price?', 0], ['Thank you!', 1], ['Location?', 0]];
+const START = 12.85; const STEP = 0.5; const eats = [];
+seq.forEach(([q, vip], i) => {
+  const t = START + i * STEP; const b = el('div', 'parcel', '#m2', q); const half = b.offsetWidth / 2;
+  const mid = 560 - half;
+  K(b, vip
+    ? { x: [[t, 1180], [t + 0.42, mid, 'lin'], [t + 0.95, 857 - half, 'out']], y: [[t + 0.42, 0], [t + 0.95, -290, 'io']], s: [[t + 0.55, 1], [t + 0.95, 0.15, 'in']], o: [[t, 1], [t + 0.93, 1], [t + 0.95, 0, 'hold']], r: [[t + 0.42, 0], [t + 0.95, 14, 'lin']] }
+    : { x: [[t, 1180], [t + 0.42, mid, 'lin'], [t + 0.85, 222 - half, 'lin']], y: [[t + 0.5, 0], [t + 0.68, -60, 'out'], [t + 0.85, 12, 'in']], s: [[t + 0.5, 1], [t + 0.85, 0.2, 'in']], o: [[t, 1], [t + 0.83, 1], [t + 0.85, 0, 'hold']], r: [[t + 0.5, 0], [t + 0.85, -20, 'lin']] });
+  win(b, t, t + 1);
+  sfx('scan', t + 0.34, 0.6);
+  HOOKS.push((x) => { if (x >= t && x < t + 1) b.style.boxShadow = x > t + 0.36 ? `0 0 0 7px ${vip ? '#FF5A5F' : '#38BDF8'},0 26px 50px -18px rgba(0,0,0,.7)` : ''; });
+  if (vip) {
+    K('#team', { s: [[t + 0.93, 1], [t + 1.01, 1.24, 'out'], [t + 1.4, 1, 'spring']] }); sfx('ding', t + 0.94, 0.55);
+    for (let k = 0; k < 5; k++) { const hrt = el('div', 'abs', '#m2', '♥'); hrt.style.cssText = `left:836px;top:770px;font-size:${38 + rnd(k, i) * 40}px;color:#FF8A8E`; win(hrt, t + 0.95, t + 1.7); K(hrt, { x: [[0, 0], [0.7, (rnd(k, i + 1) - 0.5) * 380, 'out']], y: [[0, 0], [0.7, -50 - rnd(k, i + 2) * 95, 'out']], o: [[0.3, 1], [0.7, 0, 'lin']] }, t + 0.95); }
+  } else { eats.push(t + 0.85); sfx('chomp', t + 0.84, 0.9); }
+});
+HOOKS.push((t) => {
+  if (t < 12 || t > 16.4) return;
+  const near = Math.min(...eats.map((e) => Math.abs(t - e))); const open = clamp(1 - near / 0.2);
+  const mth = $1('#mouth'); mth.setAttribute('height', 13 + open * 12); mth.setAttribute('y', 73 - open * 5);
+  const last = eats.filter((e) => e <= t).pop() ?? 0; const j = clamp(1 - (t - last) / 0.35);
+  $1('#bob').style.transform = `translateY(${Math.sin(t * 5) * 1.2 - j * 3}px) rotate(${Math.sin(t * 3) * 1.6}deg)`; $1('#bob').style.transformOrigin = '50px 94px';
+  $1('#eyes').style.transform = `translateX(${2.5 + Math.sin(t * 6.3) * 2}px) scaleY(${Math.abs((t % 1.45) - 0.7) < 0.05 ? 0.1 : 1})`; $1('#eyes').style.transformOrigin = '50px 48px';
+  $1('#bulb').setAttribute('fill', Math.sin(t * 22) > 0 ? '#FDE68A' : '#F59E0B');
+  $1('#beam').style.opacity = t < 12.95 || t > 15.75 ? 0 : 0.45 + 0.4 * Math.sin(t * 26);
+});
+const dive = document.createElement('div'); dive.id = 'dive'; $1('#mid').append(dive); dive.style.cssText = 'position:absolute;left:169px;top:1013px;width:0;height:0;z-index:9';
+K('#m2', { s: [[15.62, 1], [16.06, 26, 'inX']] }); HOOKS.push((t) => { box(2).style.transformOrigin = t > 15.5 ? '177px 1014px' : '50% 50% -540px'; });
+const eye = el('div', 'abs', '#mid'); eye.style.cssText = 'left:77px;top:914px;width:200px;height:200px;border-radius:50%;background:#7DD3FC;z-index:10';
+win(eye, 15.8, 16.5); K(eye, { s: [[15.8, 0], [16.06, 24, 'in'], [16.12, 24]], o: [[16.06, 1], [16.4, 0, 'lin']] });
+blur(15.6, 16.45); sfx('fly', 15.25, 1.1); sfx('riser', 14.1, 0.5);
+
+// ---------------------------------------------------------------- myth 3: glitch, find the mistake, fix it
+['#22D3EE', '#FB7185'].forEach((c, k) => {
+  const g = $1('#h3').cloneNode(true); g.removeAttribute('id'); g.style.cssText += `;color:${c};mix-blend-mode:screen;opacity:.85`; box(3).append(g); win(g, 16.95, 17.75);
+  HOOKS.push((t) => { const q = Math.floor(t * 24); const on = rnd(q, 1) > 0.3; g.style.transform = `translate(${on ? (rnd(q, k + 2) - 0.5) * 80 : 0}px,${on ? (rnd(q, k + 5) - 0.5) * 24 : 0}px)`; const a = rnd(q, k + 8) * 70; g.style.clipPath = on ? `inset(${a}% 0 ${Math.max(0, 70 - a)}% 0)` : 'inset(0 0 100% 0)'; });
+});
+sfx('glitch', 17, 0.9);
+const c = el('div', 'card', '#m3'); c.id = 'card'; c.style.cssText = 'left:80px;top:700px;width:920px;height:330px;padding:44px 52px';
+c.innerHTML = '<div style="font:800 34px var(--f-heading);color:#64748B">Saved answer</div><div style="font:900 70px var(--f-heading);letter-spacing:-.03em;margin-top:22px;white-space:nowrap">We are open until <span id="slot" style="position:relative;display:inline-block;width:220px;height:88px;vertical-align:bottom;overflow:hidden"><i id="old" style="position:absolute;left:0;top:0;font-style:normal;color:#EF4444">6 PM</i><i id="new" style="position:absolute;left:0;top:0;font-style:normal;color:#2563EB">8 PM</i></span></div><svg style="position:absolute;left:616px;top:192px;width:190px;height:26px;overflow:visible" viewBox="0 0 170 26"><path id="squig" class="draw" pathLength="1" d="M2 14q12-16 24 0t24 0 24 0 24 0 24 0 24 0" fill="none" stroke="#EF4444" stroke-width="8" stroke-linecap="round"/></svg><div id="scanline" style="position:absolute;left:0;top:0;width:14px;height:100%;background:linear-gradient(90deg,transparent,#38BDF8,transparent)"></div>';
+K('#card', { o: [[-0.01, 0], [0, 1, 'hold']], y: [[0, 1100], [0.65, 0, 'back']], rx: [[0, -70], [0.65, 0, 'back']], ry: [[0.65, -9], [3.4, 8, 'lin']], r: [[0, 8], [0.65, -1, 'back']] }, 18.45); sfx('fly', 18.4, 0.7);
+const lens = el('div', 'abs', '#m3'); lens.id = 'lens'; lens.style.cssText = 'left:0;top:0;width:260px;height:260px;z-index:5';
+lens.innerHTML = '<svg viewBox="0 0 130 130" style="width:260px;height:260px;overflow:visible"><path d="M88 88l36 36" stroke="#0B1120" stroke-width="19" stroke-linecap="round"/><path d="M90 90l33 33" stroke="#38BDF8" stroke-width="10" stroke-linecap="round"/><circle cx="55" cy="55" r="44" fill="rgba(125,211,252,.22)" stroke="#0B1120" stroke-width="12"/><circle cx="55" cy="55" r="44" fill="none" stroke="#fff" stroke-width="5"/><path d="M30 46a28 28 0 0 1 18-17" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round"/></svg>';
+K('#lens', { x: [[18.95, 1150], [19.2, 20, 'out'], [19.75, 640, 'io'], [20.35, 640], [20.7, 1200, 'in']], y: [[18.95, 500], [19.2, 720, 'out'], [19.5, 700, 'io'], [19.75, 735, 'io'], [20.35, 735], [20.7, 300, 'in']], s: [[19.75, 1], [19.95, 1.2, 'spring'], [20.35, 1.2], [20.5, 1, 'out']], o: [[18.94, 0], [18.95, 1, 'hold']] });
+sfx('scan', 19.25, 0.7); sfx('error', 19.8, 1); K('#squig', { dash: [[19.8, 1], [20.1, 0, 'out'], [20.45, 0], [20.6, 1, 'in']] }); blur(18.45, 19.8); blur(20.35, 20.75);
+K('#old', { y: [[20.5, 0], [20.75, -100, 'in']] }); K('#new', { y: [[20.6, 110], [21, 0, 'back']] }); sfx('swipe', 20.5, 0.9);
+K('#scanline', { x: [[20.95, -20], [21.3, 930, 'io']], o: [[20.94, 0], [20.95, 1, 'hold'], [21.3, 0, 'lin']] });
+['Price', 'Timings', 'Delivery'].forEach((q, i) => {
+  const b = el('div', 'fly', '#m3'); b.style.cssText = `left:${[80, 372, 706][i]}px;top:1090px;font-weight:800;color:#fff;background:linear-gradient(135deg,#22C55E,#15803D);font-size:42px;padding:26px 32px`; b.textContent = `✓ ${q}`;
+  K(b, { y: [[0, 420], [0.5, 0, 'back']], ry: [[0, 180], [0.5, 0, 'out']], s: [[0, 0.5], [0.5, 1, 'back']], o: [[-0.01, 0], [0, 1, 'hold']] }, 21 + i * 0.12); sfx('ding', 21.15 + i * 0.12, 0.5);
+});
+const burst = (parent, t, x0, y0, count, seed) => {
+  for (let i = 0; i < count; i++) {
+    const f = el('div', 'conf', parent); const w = 14 + rnd(i, seed) * 20; f.style.cssText = `left:${x0}px;top:${y0}px;width:${w}px;height:${w * (rnd(i, seed + 1) > 0.5 ? 0.45 : 1)}px;background:${['#38BDF8', '#2563EB', '#FDE68A', '#FF5A5F', '#fff', '#22C55E'][i % 6]}`;
+    const a = rnd(i, seed + 2) * Math.PI * 2; const v = 500 + rnd(i, seed + 3) * 1000; win(f, t, t + 2.4);
+    HOOKS.push((x) => { const d = x - t; if (d < 0 || d > 2.4) return; const k = (1 - Math.exp(-2.6 * d)) / 2.6; f.style.transform = `translate(${Math.cos(a) * v * k}px,${(Math.sin(a) * v - 420) * k + 520 * d * d}px) rotate(${d * 500 * (rnd(i, 4) - 0.5)}deg) rotateX(${d * 700 * rnd(i, 5)}deg)`; f.style.opacity = clamp((2.4 - d) / 0.6); });
+  }
+};
+burst('#m3', 21.1, 540, 1080, 46, 20); hit(21.1, 0.5); blur(20.95, 21.6);
+
+// ---------------------------------------------------------------- closing
+['#7DD3FC', '#FFFFFF', '#2563EB', 'linear-gradient(165deg,#0E1730,#0B1120 45%,#0A1F4F)'].forEach((bg, i) => {
+  const r = el('div', 'iris', '#fx'); r.style.background = bg; r.style.left = '440px'; r.style.top = '1040px';
+  win(r, 21.62, 22.5); K(r, { s: [[21.64 + i * 0.09, 0], [22.02 + i * 0.09, 24, 'io']], o: i === 3 ? [[22.3, 1], [22.5, 0, 'lin']] : [[22.2, 1], [22.28, 0, 'lin']] });
+});
+blur(21.62, 22.3); sfx('whoosh', 21.5, 1.1);
+const rays = document.createElement('div'); rays.id = 'rays'; $1('#end').prepend(rays); K(rays, { o: [[22.9, 0], [23.4, 1, 'out']] }); HOOKS.push((t) => { rays.style.rotate = `${t * 9}deg`; });
+closing(22, S[4], window.SCRIPT.handle); burst('#end', 22.95, 235, 510, 60, 40); hit(22.95, 1.1);
+</script>
