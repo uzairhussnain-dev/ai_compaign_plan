@@ -37,7 +37,7 @@ test('brandCss sanitises colours and fonts', () => {
 test('missing required field and over-long field are rejected', () => {
   const p = loadProject();
   const t = p.templates['feed-post/feed-post'];
-  const args = { entry: t.entry, templateHtml: t.html, sharedCss: p.sharedCss, motifSvg: p.motifSvg, brand: p.brand };
+  const args = { entry: t.entry, templateHtml: t.html, sharedCss: p.sharedCss, motifSvg: p.motifSvg, logoSvg: p.logoSvg, brand: p.brand };
   assert.throws(() => buildCreative({ ...args, fields: { eyebrow: 'x', cta: 'y' } }), /missing required field\(s\): headline/);
   assert.throws(() => buildCreative({ ...args, fields: { eyebrow: 'x', cta: 'y', headline: 'h'.repeat(111) } }), /exceeds 110/);
 });

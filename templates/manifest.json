@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "shared": { "css": "_shared/base.css", "motif_svg": "_shared/motif.svg" },
-  "auto_fields": ["brand_name", "handle", "brand_css", "shared_css", "motif_svg", "headline_class", "has_points", "dots", "slide_counter", "is_cover", "is_content", "is_cta"],
+  "shared": { "css": "_shared/base.css", "motif_svg": "_shared/motif.svg", "logo_svg": "_shared/logo.svg" },
+  "auto_fields": ["brand_name", "handle", "brand_css", "shared_css", "motif_svg", "logo_svg", "headline_class", "has_points", "dots", "slide_counter", "is_cover", "is_content", "is_cta"],
   "templates": [
     {
       "id": "feed-post/feed-post", "file": "feed-post/feed-post.html", "asset_type": "feed",

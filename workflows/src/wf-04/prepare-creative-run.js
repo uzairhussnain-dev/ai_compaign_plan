@@ -11,7 +11,7 @@ if (!settings) errors.push('config/settings.json could not be read');
 const names = $('Read Template Files').all().map((i) => i.json.fileName);
 const texts = $('Parse Template Text').all().map((i) => i.json.data);
 const files = Object.fromEntries(names.map((n, i) => [n, texts[i]]));
-for (const f of ['manifest.json', 'base.css', 'motif.svg', 'feed-post.html', 'slide.html', 'story.html', 'reel-cover.html']) {
+for (const f of ['manifest.json', 'base.css', 'motif.svg', 'logo.svg', 'feed-post.html', 'slide.html', 'story.html', 'reel-cover.html']) {
   if (typeof files[f] !== 'string' || !files[f]) errors.push(`template file ${f} could not be read`);
 }
 let run = {};

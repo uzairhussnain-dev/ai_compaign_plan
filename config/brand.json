@@ -62,12 +62,12 @@
     ]
   },
   "visual": {
-    "status": "provisional_for_template_development",
-    "note": "Neutral working palette and fonts so templates can be built and tested. Replace when the brand identity is finalized; templates read these values, so no template edits are needed.",
+    "status": "from_logo",
+    "note": "Colours taken from the FlowPilot logo. Templates read these values, so no template edits are needed to change them. accent is for dark backgrounds only: it is too light for text on white.",
     "colors": {
-      "primary": "#1F4FD8",
-      "primary_dark": "#0E2A7A",
-      "accent": "#12B886",
+      "primary": "#2563EB",
+      "primary_dark": "#0B1120",
+      "accent": "#38BDF8",
       "background": "#F6F8FC",
       "surface": "#FFFFFF",
       "ink": "#0F172A",
@@ -82,9 +82,9 @@
       "body_weight": 400
     },
     "logo": {
-      "type": "wordmark_text",
-      "file": null,
-      "note": "No logo yet. Templates render brand_name as plain text."
+      "type": "icon_with_name",
+      "file": "assets/brand/flowpilot-profile.svg",
+      "note": "templates/_shared/logo.svg is an identical copy, because n8n can only read templates/."
     }
   }
 }

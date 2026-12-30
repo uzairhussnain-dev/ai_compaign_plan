@@ -4,7 +4,7 @@
  *
  * Syntax (Mustache subset):
  *   {{name}}        HTML-escaped value (dot paths allowed: {{brand.name}})
- *   {{{name}}}      raw value — ONLY for trusted partials (shared_css, motif_svg, brand_css)
+ *   {{{name}}}      raw value — ONLY for trusted partials (shared_css, motif_svg, logo_svg, brand_css)
  *   {{#name}}…{{/name}}  section: repeats for arrays, renders once if truthy
  *   {{^name}}…{{/name}}  inverted section: renders if falsy / empty array
  *   {{.}}           current item inside an array section; {{@index}} is 1-based
@@ -14,7 +14,7 @@
  */
 'use strict';
 
-const RAW_ALLOWED = ['shared_css', 'motif_svg', 'brand_css'];
+const RAW_ALLOWED = ['shared_css', 'motif_svg', 'logo_svg', 'brand_css'];
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -114,7 +114,7 @@ function checkRequired(entry, fields) {
 }
 
 /* Build a complete HTML document for one creative. */
-function buildCreative({ entry, templateHtml, sharedCss, motifSvg, brand, fields }) {
+function buildCreative({ entry, templateHtml, sharedCss, motifSvg, logoSvg, brand, fields }) {
   checkRequired(entry, fields);
   const data = Object.assign({}, deriveFields(fields), {
     brand_name: brand.brand_name,
@@ -122,6 +122,7 @@ function buildCreative({ entry, templateHtml, sharedCss, motifSvg, brand, fields
     brand_css: brandCss(brand, entry),
     shared_css: sharedCss,
     motif_svg: motifSvg,
+    logo_svg: logoSvg,
     template_id: entry.id,
     width: entry.width,
     height: entry.height,

@@ -44,7 +44,7 @@ const nodes = [
   },
   readFile('Read Config Files', [240, 100], `${FILES}/config/{brand,settings}.json`),
   extract('Parse Config JSON', [480, 100], 'fromJson'),
-  readFile('Read Template Files', [720, 100], `${FILES}/templates/{manifest.json,_shared/base.css,_shared/motif.svg,feed-post/feed-post.html,carousel/slide.html,story/story.html,reels/reel-cover.html}`),
+  readFile('Read Template Files', [720, 100], `${FILES}/templates/{manifest.json,_shared/base.css,_shared/motif.svg,_shared/logo.svg,feed-post/feed-post.html,carousel/slide.html,story/story.html,reels/reel-cover.html}`),
   extract('Parse Template Text', [960, 100], 'text'),
   codeNode('Prepare Creative Run', `${SRC}/prepare-creative-run.js`, [1200, 100]),
   ifTrue('Is Request Valid?', '={{ $json.valid }}', [1440, 100]),

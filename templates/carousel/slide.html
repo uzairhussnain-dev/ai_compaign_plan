@@ -19,7 +19,10 @@
   .swipe{font-size:26px;font-weight:700;color:var(--c-primary-dark);display:flex;align-items:center;gap:12px}
   .swipe::after{content:"→";font-size:34px}
   /* Cover */
-  .cover .canvas{background:var(--c-primary-dark)}
+  .cover .canvas{background:linear-gradient(135deg,var(--c-primary-dark),color-mix(in srgb,var(--c-primary-dark) 82%,var(--c-primary)))}
+  .cover .eyebrow{color:var(--c-accent)}
+  /* The logo has the same dark background, so it needs an edge here. */
+  .cover .logo{box-shadow:0 0 0 2px color-mix(in srgb,var(--c-on-primary) 16%,transparent)}
   .cover .wordmark,.cover .headline{color:var(--c-on-primary)}
   .cover .counter{color:color-mix(in srgb,var(--c-on-primary) 70%,transparent)}
   .cover .body{color:color-mix(in srgb,var(--c-on-primary) 80%,transparent)}
@@ -40,7 +43,7 @@
   <div class="dots"></div>
   {{#is_cover}}<div class="motif">{{{motif_svg}}}</div>{{/is_cover}}
   <header class="topbar">
-    <div class="wordmark">{{brand_name}}</div>
+    <div class="wordmark"><span class="logo">{{{logo_svg}}}</span>{{brand_name}}</div>
     <div class="counter">{{slide_counter}}</div>
   </header>
   <section class="content">

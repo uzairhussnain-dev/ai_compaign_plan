@@ -15,7 +15,7 @@ const WF = Object.fromEntries([['2', 'WF-02-ai-marketing-strategist'], ['3', 'WF
 const codeOf = (wf, name) => wf.nodes.find((n) => n.name === name).parameters.jsCode;
 const brand = json('config/brand.json');
 const configDocs = [{ data: brand }, { data: json('config/settings.json') }];
-const TEMPLATE_FILES = ['templates/_shared/base.css', 'templates/_shared/motif.svg', 'templates/carousel/slide.html', 'templates/feed-post/feed-post.html', 'templates/manifest.json', 'templates/reels/reel-cover.html', 'templates/story/story.html'];
+const TEMPLATE_FILES = ['templates/_shared/base.css', 'templates/_shared/logo.svg', 'templates/_shared/motif.svg', 'templates/carousel/slide.html', 'templates/feed-post/feed-post.html', 'templates/manifest.json', 'templates/reels/reel-cover.html', 'templates/story/story.html'];
 let chromium = null;
 try { chromium = findChromium(); } catch { /* render tests are skipped */ }
 const tmp = mkdtempSync(join(tmpdir(), 'wf04-'));
@@ -72,6 +72,13 @@ test('10 posts become 18 creatives with exact sizes, templates and paths', async
   const job = checkJob(JSON.parse(p.job_json));
   assert.equal(job.assets.length, 18);
   for (const a of job.assets) assert.doesNotMatch(a.html, /<script|\{\{|undefined|>null</i);
+});
+
+test('logo: same file as assets/brand, plain shapes only, on every design', async () => {
+  const logo = text('templates/_shared/logo.svg');
+  assert.equal(logo, text(brand.visual.logo.file));
+  assert.doesNotMatch(logo, /<script|<image|<foreignObject|\son\w+=|href=|url\((?!#)/i);
+  for (const a of JSON.parse((await plan()).job_json).assets) assert.ok(a.html.includes(`<span class="logo">${logo}`), a.asset_id);
 });
 
 test('re-runs: unchanged rows are not saved again, partly saved rows are completed', async () => {

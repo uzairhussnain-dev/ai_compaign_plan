@@ -86,7 +86,7 @@ and no `.env` or database is visible under `.n8n-files`.
 
 `npm run render` loads generated HTML into headless Chromium with **JavaScript disabled**, **all network requests
 blocked** (offline context and route abort) and fonts embedded as data URLs. Template values are HTML-escaped by
-the template engine, and only the trusted partials (`shared_css`, `motif_svg`, `brand_css`) are inserted raw. Generated
+the template engine, and only the trusted partials (`shared_css`, `motif_svg`, `logo_svg`, `brand_css`) are inserted raw. Generated
 text is never run as code.
 
 ## Git

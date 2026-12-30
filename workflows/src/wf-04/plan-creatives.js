@@ -43,7 +43,7 @@ for (const c of errors.length ? [] : usable) {
   let finished = true;
   for (const spec of creativeSpecs(c, calendar.find((s) => s.calendar_id === c.calendar_id), brand)) {
     const entry = manifest.templates.find((t) => t.id === spec.template_id);
-    const html = buildCreative({ entry, templateHtml: run.files[entry.file.split('/').pop()], sharedCss: run.files['base.css'], motifSvg: run.files['motif.svg'], brand, fields: spec.fields });
+    const html = buildCreative({ entry, templateHtml: run.files[entry.file.split('/').pop()], sharedCss: run.files['base.css'], motifSvg: run.files['motif.svg'], logoSvg: run.files['logo.svg'], brand, fields: spec.fields });
     const hash = sha256Hex(html);
     const htmlPath = `${dir}/html/${spec.asset_id}.html`;
     const isThis = (f) => f.html === htmlPath && f.html_sha256 === hash;

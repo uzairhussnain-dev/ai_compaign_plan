@@ -27,14 +27,15 @@ export function loadProject() {
   const manifest = readJson(join(P.templates, 'manifest.json'));
   const sharedCss = readFileSync(join(P.templates, manifest.shared.css), 'utf8');
   const motifSvg = readFileSync(join(P.templates, manifest.shared.motif_svg), 'utf8');
+  const logoSvg = readFileSync(join(P.templates, manifest.shared.logo_svg), 'utf8');
   const templates = Object.fromEntries(manifest.templates.map((t) => [t.id, { entry: t, html: readFileSync(join(P.templates, t.file), 'utf8') }]));
-  return { brand, manifest, sharedCss, motifSvg, templates };
+  return { brand, manifest, sharedCss, motifSvg, logoSvg, templates };
 }
 
 export function buildFromFixture(project, item) {
   const t = project.templates[item.template_id];
   if (!t) throw new Error(`Unknown template_id: ${item.template_id}`);
-  return engine.buildCreative({ entry: t.entry, templateHtml: t.html, sharedCss: project.sharedCss, motifSvg: project.motifSvg, brand: project.brand, fields: item.fields });
+  return engine.buildCreative({ entry: t.entry, templateHtml: t.html, sharedCss: project.sharedCss, motifSvg: project.motifSvg, logoSvg: project.logoSvg, brand: project.brand, fields: item.fields });
 }
 
 /** Read width/height from a PNG's IHDR chunk. */
