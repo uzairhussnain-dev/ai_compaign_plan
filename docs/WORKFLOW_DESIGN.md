@@ -8,7 +8,8 @@ Specification for the ten n8n workflows.
 | WF-01 Campaign Initialization | **Built (Phase 3)**: `workflows/WF-01-campaign-initialization.json`, imported inactive into your original ID `Di9njXxf9J5ODYGa` |
 | WF-02 AI Marketing Strategist | **Built (Phase 3)**: `workflows/WF-02-ai-marketing-strategist.json` (ID `Wf02Strategist01`), imported inactive |
 | WF-03 AI Content Generator | **Built (Phase 3)**: `workflows/WF-03-ai-content-generator.json` (ID `Wf03ContentGen01`), imported inactive |
-| WF-04 … WF-08 | Designed, not yet built |
+| WF-04 Creative Generator | **Built (Phase 3)**: `workflows/WF-04-creative-generator.json` (ID `Wf04CreativeGen1`), imported inactive |
+| WF-05 … WF-08 | Designed, not yet built |
 
 The JSON is generated: Code-node JavaScript lives in `workflows/src/`, node layout in `scripts/workflows/*.mjs`, and `npm run build:workflows` writes the JSON (`--check` fails if it drifts). Do not hand-edit the JSON; edit the sources and rebuild.
 
@@ -135,13 +136,22 @@ These are copied into the Code nodes that need them (Code nodes cannot import pr
 
 ## 7. WF-04 | Creative Generator
 
+**File:** `workflows/WF-04-creative-generator.json` · **ID:** `Wf04CreativeGen1` · **Sources:** `workflows/src/wf-04/`, `workflows/src/_shared/creative-fields.js`, `scripts/lib/template-engine.cjs`, `scripts/workflows/wf-04-creative-generator.mjs` · **Host side:** `scripts/render.mjs`, `scripts/lib/render-jobs.mjs`
+
 | | |
 |---|---|
-| Triggers | Manual, Execute Workflow Trigger `{campaign_id, content_ids?}` |
-| Steps | `Load Templates & Brand` (manifest, shared CSS, motif SVG, template HTML from `/home/node/.n8n-files/templates/`) → WF-00 `list generated_content` (status `validated` or `approved`) → `Map Content To Template Fields` (feed_post → feed-post; carousel → one slide per item: cover + content + CTA; story → story; reel → reel-cover) → `Build Creative HTML` (template engine, escaped) → `Convert to File` → `Write HTML To Generated` (`/home/node/.n8n-files/generated/<campaign_id>/html/<asset_id>.html`) → WF-00 `upsert creative_assets` (`html_ready`) → **render step: you run `npm run render`** → re-run with `{sync_renders:true}`: `Read Render Manifest` → WF-00 `update creative_assets` (`rendered`, png_path, sha256) → optional `Upload To Google Drive` (when `google.drive.enabled`) → (`uploaded`, drive_file_id) |
-| Output | `{ ok, html_written:n, rendered:n, uploaded:n, pending_render:n, next_step:"Run npm run render" }` |
-| Idempotency | `asset_id` is deterministic, so files are overwritten in place and rows upserted. |
-| Test | Build HTML for the template-fallback content → files exist in `assets/generated/<campaign>/html/` → `npm run render` → PNGs at 1080×1350 / 1080×1920 → sync marks them `rendered`. |
+| Triggers | **Manual Trigger** (newest campaign with status `content_ready` or `creatives_ready`, prefix `mkt_`) and **Execute Workflow Trigger** `{ campaign_id?, table_prefix? }`. Error workflow `Wf99ErrorHandler`. |
+| Steps | Config and templates → `Prepare Creative Run` → `Find Campaign` → `Check Campaign` → `Read Content`, `Read Calendar`, `Read Existing Assets` (WF-00 `list`) → `Read Render Manifest` (missing = nothing rendered yet) → **`Plan Creatives`** → `Write Render Job` (only when something needs rendering) → WF-00 `upsert creative_assets` (new or changed rows only) → `Mark Creatives Ready` → `Update Campaign Status` → `Log Creative Run` → `Return Run Result` |
+| Rejected | Invalid input; a missing, cancelled or completed campaign; no content; no post that is `validated` or `approved`. All go to WF-99. |
+| Designs | Feed post: 1 image 1080×1350. Carousel: 1 image 1080×1350 per slide. Story: 1 image 1080×1920. Reel: 1 cover 1080×1920 (the video itself is not made). |
+| Render job | `assets/generated/<campaign_id>.render-job.json` with the finished HTML, size, paths and SHA-256 of every creative. One file, because n8n's file node cannot create folders. Test runs use `_test-<campaign_id>.render-job.json` and the folder `_test/`. |
+| Rendering | n8n runs no host commands. You run `npm run render` on the laptop: it checks the job (IDs, paths, sizes, fingerprints), writes `<campaign_id>/html/` and `png/`, and records each result in `<campaign_id>/render-manifest.json`. Then run WF-04 again. |
+| `render_status` | `ready_to_render` → `rendered` when the manifest lists a PNG of the right size for **exactly this HTML** (SHA-256), or `failed` when the renderer reported an error for it. `png_path` and `png_sha256` stay `null` until then. |
+| No duplicates | `asset_id` = `AST-<content_id>-<feed\|carousel\|story\|reel>-<nn>`. Unchanged rows are not written again. If the text, template or brand changes, only the affected rows go back to `ready_to_render`. |
+| Statuses | A slot becomes `creative_ready` when all its images are rendered; the campaign becomes `creatives_ready` when every slot is. |
+| Output | `{ ok, status: "created" \| "updated" \| "waiting_for_render" \| "already_complete", counts: { posts, assets, created, updated, skipped_unchanged, ready_to_render, rendered, failed }, render_job, next_step, warnings }` |
+| Not built yet | Google Drive upload (`uploaded`, `drive_file_id`): Phase 5. |
+| Tests | Offline: `tests/wf04.test.mjs` (with the real renderer). Live: two `TEST \| WF-04 …` parts with the real host renderer between them. |
 
 ## 8. WF-05 | Content Approval and Publishing
 

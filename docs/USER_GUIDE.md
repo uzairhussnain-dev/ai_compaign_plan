@@ -18,9 +18,9 @@ How to run the campaign with this system. Steps marked **(Phase 3)** become avai
 | WF-01 Campaign Initialization | n8n → open workflow → *Execute workflow* (or its form) | Campaign row with ID, dates, daily budget |
 | WF-02 AI Marketing Strategist | n8n | Personas, content pillars, positioning, a 5-day calendar |
 | WF-03 AI Content Generator | n8n | Captions, hooks, hashtags, carousel text, reel scripts, each quality-checked |
-| WF-04 Creative Generator | n8n | HTML creatives in `assets/generated/<campaign>/html/` |
+| WF-04 Creative Generator | n8n | Render job `assets/generated/<campaign>.render-job.json`, assets `ready_to_render` |
 | Render PNGs | Terminal: `npm run render` | PNGs in `assets/generated/<campaign>/png/` |
-| WF-04 (sync) | n8n | Assets marked rendered (uploaded to Drive if enabled) |
+| WF-04 again | n8n | Assets marked `rendered`, campaign `creatives_ready` |
 
 Review anything marked `needs_review` before approval. **Template-fallback content** (`source = template_fallback`) is a
 starting draft. Edit it freely.
@@ -57,7 +57,7 @@ imported shows **"Data unavailable"**. Nothing is estimated.
 ```bash
 docker compose ps            # is n8n healthy?
 npm run validate             # after editing config/
-npm run render               # after WF-04
+npm run render               # after WF-04; then run WF-04 again
 npm run backup               # before big changes
 npm test                     # full checks
 ```

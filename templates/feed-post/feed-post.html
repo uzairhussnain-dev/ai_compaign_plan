@@ -12,6 +12,14 @@
   .glow{right:-360px;top:-300px}
   .motif{right:-30px;top:130px;width:500px;height:372px}
   .content{position:absolute;left:80px;right:80px;top:470px;bottom:170px;display:flex;flex-direction:column;justify-content:flex-end;gap:34px;z-index:2}
+  .content:has(.body) .hl-s{font-size:98px}
+  .content:has(.body) .hl-m{font-size:66px}
+  .content:has(.body) .hl-l{font-size:62px}
+  /* A list needs room: calmer headline and spacing when points are shown. */
+  .content:has(.points){gap:26px}
+  .content:has(.points) .hl-s{font-size:72px}
+  .content:has(.points) .hl-m{font-size:60px}
+  .content:has(.points) .hl-l{font-size:54px}
   .footer{bottom:66px;padding-top:28px;border-top:2px solid color-mix(in srgb,var(--c-ink) 8%,transparent)}
 </style>
 </head>

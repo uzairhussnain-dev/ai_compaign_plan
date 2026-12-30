@@ -1,7 +1,7 @@
 {
   "id": "WfTLiveRunner001",
   "name": "TEST | Live Test Runner",
-  "description": "Starts the TEST harnesses inside the n8n server. POST {\"suite\":\"ping\"|\"wf00\"|\"wf99\"|\"wf01\"|\"wf02\"|\"wf03\"}. Localhost only; published only during npm run test:workflows.",
+  "description": "Starts the TEST harnesses inside the n8n server. POST {\"suite\":\"ping\"|\"wf00\"|\"wf99\"|\"wf01\"|\"wf02\"|\"wf03\"|\"wf04-build\"|\"wf04-rendered\"}. Localhost only; published only during npm run test:workflows.",
   "active": false,
   "isArchived": false,
   "nodes": [
@@ -174,6 +174,54 @@
               },
               "renameOutput": true,
               "outputKey": "wf03"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-wf04-build",
+                    "leftValue": "={{ $json.body.suite }}",
+                    "rightValue": "wf04-build",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "wf04-build"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-wf04-rendered",
+                    "leftValue": "={{ $json.body.suite }}",
+                    "rightValue": "wf04-rendered",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "wf04-rendered"
             }
           ]
         },
@@ -331,6 +379,56 @@
         800
       ],
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WfT04BuildAssets",
+          "cachedResultName": "TEST | WF-04 Creative Generator, Part 1 (Build)",
+          "cachedResultUrl": "/workflow/WfT04BuildAssets"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "82bd6656-ba25-4557-a290-e4e5ba7fecd1",
+      "name": "Run WF-04 Suite, Part 1",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        1000
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WfT04SyncRenders",
+          "cachedResultName": "TEST | WF-04 Creative Generator, Part 2 (Rendered)",
+          "cachedResultUrl": "/workflow/WfT04SyncRenders"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "0404cfba-c0ab-4a3e-ae22-6f88b8858e46",
+      "name": "Run WF-04 Suite, Part 2",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        1200
+      ],
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -385,6 +483,20 @@
         [
           {
             "node": "Run WF-03 Suite",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run WF-04 Suite, Part 1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run WF-04 Suite, Part 2",
             "type": "main",
             "index": 0
           }

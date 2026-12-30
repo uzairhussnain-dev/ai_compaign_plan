@@ -117,9 +117,9 @@ Keys are deterministic, so re-running a step updates rows instead of duplicating
 
 ## 7. Creative pipeline
 
-1. **WF-04** reads a `generated_content` row and the right template, then runs the template engine (in a Code node) to write a self-contained HTML file to `assets/generated/<campaign_id>/html/`. The row is saved as `render_status = html_ready`.
-2. **You** run `npm run render` on the host. Chromium (from the Playwright cache, no download) renders each HTML file to the exact size, checks layout overflow and writes `png/` plus `render-manifest.json` (size and SHA-256).
-3. **WF-04** (re-run) or **WF-05** reads the manifest and marks assets `rendered`. If Google Drive is enabled, they are uploaded.
+1. **WF-04** builds the HTML of every validated post with the template engine (in a Code node) and writes one render job, `assets/generated/<campaign_id>.render-job.json`. Each image gets a `creative_assets` row with `render_status = ready_to_render`.
+2. **You** run `npm run render` on the host. It checks the job, writes the HTML files, and Chromium (from the Playwright cache, no download) renders each one to the exact size, checks layout overflow and writes `png/` plus `render-manifest.json` (size, SHA-256 of the PNG and of its HTML).
+3. **WF-04** (run again) reads the manifest and marks the assets `rendered`. Because PNG and HTML are matched by SHA-256, an outdated image is never marked as rendered.
 
 n8n cannot run host commands (Execute Command is disabled by default and stays disabled), so rendering is a deliberate manual step. No extra container is needed.
 

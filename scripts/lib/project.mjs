@@ -10,7 +10,8 @@ export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const P = {
   config: join(ROOT, 'config'),
   templates: join(ROOT, 'templates'),
-  generated: join(ROOT, 'assets', 'generated'),
+  // GENERATED_DIR lets tests render into a temporary folder.
+  generated: process.env.GENERATED_DIR || join(ROOT, 'assets', 'generated'),
   fixtures: join(ROOT, 'tests', 'fixtures'),
   docs: join(ROOT, 'docs'),
 };

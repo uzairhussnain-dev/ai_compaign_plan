@@ -393,6 +393,67 @@ export const testWf03 = workflow({
   ],
 });
 
+// ---- WF-04 in two parts: scripts/test-workflows.sh runs the real host renderer between them.
+const creativeRun = [
+  { name: 'campaign_id', type: 'string', value: '={{ $json.campaign_id }}' },
+  { name: 'table_prefix', type: 'string', value: 'test_' },
+];
+const chain = (names) => names.flatMap((n, i) => (i ? [[names[i - 1], n]] : []));
+
+export const testWf04Build = workflow({
+  id: IDS.TEST_WF04_BUILD,
+  name: NAMES.TEST_WF04_BUILD,
+  description: 'Creates two test campaigns (A with content, B without), runs WF-04 five times and checks the responses and rows. Leaves the test tables for part 2.',
+  nodes: [
+    manualTrigger('Start Tests'),
+    runnerTrigger(),
+    callWf00Node('Drop Old Test Tables', [240, 0], { action: 'drop_test_tables', options: T01 }, { onError: 'continueRegularOutput' }),
+    codeNode('List Campaigns', `${SRC}/wf04-campaigns.js`, [480, 0]),
+    callChild('Create Campaigns', [720, 0], 'WF01', [
+      { name: 'start_date', type: 'string', value: '2099-12-15' },
+      { name: 'campaign_name', type: 'string', value: '={{ $json.campaign_name }}' },
+      { name: 'table_prefix', type: 'string', value: 'test_' },
+      { name: 'overrides', type: 'any', value: '={{ null }}' },
+    ]),
+    { ...callChild('Plan Campaign A', [960, 0], 'WF02', contentRun('={{ $json.campaign_id }}', '={{ { enabled: false } }}'), {}, 'once'), executeOnce: true },
+    callChild('Write Content For A', [1200, 0], 'WF03', contentRun('={{ $json.campaign_id }}', '={{ { enabled: false } }}'), {}, 'once'),
+    codeNode('Build Test Cases', `${SRC}/wf04-build-cases.js`, [1440, 0]),
+    callChild('Run WF-04', [1680, 0], 'WF04', creativeRun, { onError: 'continueRegularOutput' }),
+    { ...listTest('Read Assets', [1920, 0], 'creative_assets'), executeOnce: true },
+    listTest('Read Campaigns', [2160, 0], 'campaigns'),
+    codeNode('Check Results', `${SRC}/wf04-check-build.js`, [2400, 0]),
+  ],
+  edges: [
+    ['Receive Runner Call', 'Drop Old Test Tables'],
+    ...chain(['Start Tests', 'Drop Old Test Tables', 'List Campaigns', 'Create Campaigns', 'Plan Campaign A', 'Write Content For A', 'Build Test Cases', 'Run WF-04', 'Read Assets', 'Read Campaigns', 'Check Results']),
+  ],
+});
+
+export const testWf04Sync = workflow({
+  id: IDS.TEST_WF04_SYNC,
+  name: NAMES.TEST_WF04_SYNC,
+  description: 'After the host renderer made the PNGs: runs WF-04 twice (record renders, nothing left to do), checks rows, statuses and logs, and drops the test tables.',
+  nodes: [
+    manualTrigger('Start Tests'),
+    runnerTrigger(),
+    listTest('Read Assets Before', [240, 0], 'creative_assets'),
+    codeNode('Repeat Campaign A', `${SRC}/wf04-repeat-campaign.js`, [480, 0]),
+    callChild('Run WF-04', [720, 0], 'WF04', creativeRun, { onError: 'continueRegularOutput' }),
+    { ...listTest('Read Assets', [960, 0], 'creative_assets'), executeOnce: true },
+    listTest('Read Campaigns', [1200, 0], 'campaigns'),
+    listTest('Read Calendar', [1440, 0], 'content_calendar'),
+    listTest('Read Execution Log', [1680, 0], 'execution_log'),
+    listTest('Read Error Log', [1920, 0], 'error_log'),
+    codeNode('Check Results', `${SRC}/wf04-check-rendered.js`, [2160, 0]),
+    callWf00Node('Drop Test Tables', [2400, 0], { action: 'drop_test_tables', options: T01 }, { onError: 'continueRegularOutput' }),
+    codeNode('Report Result', `${SRC}/wf04-report-result.js`, [2640, 0]),
+  ],
+  edges: [
+    ['Receive Runner Call', 'Read Assets Before'],
+    ...chain(['Start Tests', 'Read Assets Before', 'Repeat Campaign A', 'Run WF-04', 'Read Assets', 'Read Campaigns', 'Read Calendar', 'Read Execution Log', 'Read Error Log', 'Check Results', 'Drop Test Tables', 'Report Result']),
+  ],
+});
+
 // Webhook entry point for scripts/test-workflows.sh. Accepts requests from inside the
 // n8n container only (IP allow-list 127.0.0.1/::1; n8n itself listens on 127.0.0.1).
 // It is published only while the tests run, then unpublished again.
@@ -400,7 +461,7 @@ export const RUNNER_PATH = 'insta-tests-e2c49bf9-e88e-4328-9d2f-bb5245318d15';
 export const testRunner = workflow({
   id: IDS.TEST_RUNNER,
   name: NAMES.TEST_RUNNER,
-  description: 'Starts the TEST harnesses inside the n8n server. POST {"suite":"ping"|"wf00"|"wf99"|"wf01"|"wf02"|"wf03"}. Localhost only; published only during npm run test:workflows.',
+  description: 'Starts the TEST harnesses inside the n8n server. POST {"suite":"ping"|"wf00"|"wf99"|"wf01"|"wf02"|"wf03"|"wf04-build"|"wf04-rendered"}. Localhost only; published only during npm run test:workflows.',
   nodes: [
     {
       name: 'Receive Test Request',
@@ -422,7 +483,7 @@ export const testRunner = workflow({
       type: 'n8n-nodes-base.switch',
       typeVersion: 3.5,
       position: [240, 0],
-      parameters: switchRules('={{ $json.body.suite }}', ['ping', 'wf00', 'wf99', 'wf01', 'wf02', 'wf03']),
+      parameters: switchRules('={{ $json.body.suite }}', ['ping', 'wf00', 'wf99', 'wf01', 'wf02', 'wf03', 'wf04-build', 'wf04-rendered']),
     },
     codeNode('Answer Ping', `${SRC}/runner-answer-ping.js`, [480, -200]),
     callHarness('Run WF-00 Suite', [480, 0], IDS.TEST_WF00, NAMES.TEST_WF00),
@@ -430,6 +491,8 @@ export const testRunner = workflow({
     callHarness('Run WF-01 Suite', [480, 400], IDS.TEST_WF01, NAMES.TEST_WF01),
     callHarness('Run WF-02 Suite', [480, 600], IDS.TEST_WF02, NAMES.TEST_WF02),
     callHarness('Run WF-03 Suite', [480, 800], IDS.TEST_WF03, NAMES.TEST_WF03),
+    callHarness('Run WF-04 Suite, Part 1', [480, 1000], IDS.TEST_WF04_BUILD, NAMES.TEST_WF04_BUILD),
+    callHarness('Run WF-04 Suite, Part 2', [480, 1200], IDS.TEST_WF04_SYNC, NAMES.TEST_WF04_SYNC),
   ],
   edges: [
     ['Receive Test Request', 'Choose Suite'],
@@ -439,5 +502,7 @@ export const testRunner = workflow({
     ['Choose Suite', 'Run WF-01 Suite', 3],
     ['Choose Suite', 'Run WF-02 Suite', 4],
     ['Choose Suite', 'Run WF-03 Suite', 5],
+    ['Choose Suite', 'Run WF-04 Suite, Part 1', 6],
+    ['Choose Suite', 'Run WF-04 Suite, Part 2', 7],
   ],
 });

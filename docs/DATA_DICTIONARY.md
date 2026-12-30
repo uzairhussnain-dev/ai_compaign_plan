@@ -293,11 +293,11 @@ HTML/PNG creatives from WF-04 and the host render script.
 | `template_id` | string | yes |  | templates/<dir>/<file> without extension | `feed-post/feed-post` |
 | `width` | number | yes |  | one of: `1080` | `1080` |
 | `height` | number | yes |  | one of: `1350`, `1920` | `1350` |
-| `html_path` | string | yes |  | path relative to assets/generated | `CMP-20261215-3fa91c07/html/AST-…-feed-01.html` |
-| `png_path` | string |  |  | set after npm run render | `CMP-20261215-3fa91c07/png/AST-…-feed-01.png` |
+| `html_path` | string | yes |  | path relative to assets/generated; npm run render creates the file from the WF-04 render job | `CMP-20261215-3fa91c07/html/AST-…-feed-01.html` |
+| `png_path` | string |  |  | set by WF-04 after npm run render; null until then | `CMP-20261215-3fa91c07/png/AST-…-feed-01.png` |
 | `png_sha256` | string |  |  |  | `5d0c…` |
 | `drive_file_id` | string |  |  | only when Google Drive is connected |  |
-| `render_status` | string | yes |  | one of: `html_ready`, `rendered`, `uploaded`, `failed` | `html_ready` |
+| `render_status` | string | yes |  | one of: `ready_to_render`, `rendered`, `uploaded`, `failed` | `ready_to_render` |
 | `created_at` | date | yes |  |  | `2026-12-12T11:45:00+05:00` |
 
 <details><summary>Example record</summary>
@@ -315,7 +315,7 @@ HTML/PNG creatives from WF-04 and the host render script.
   "png_path": "CMP-20261215-3fa91c07/png/AST-…-feed-01.png",
   "png_sha256": "5d0c…",
   "drive_file_id": "",
-  "render_status": "html_ready",
+  "render_status": "ready_to_render",
   "created_at": "2026-12-12T11:45:00+05:00"
 }
 ```

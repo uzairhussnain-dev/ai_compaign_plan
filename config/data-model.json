@@ -124,11 +124,11 @@
         { "name": "template_id", "type": "string", "required": true, "rule": "templates/<dir>/<file> without extension", "example": "feed-post/feed-post" },
         { "name": "width", "type": "number", "required": true, "enum": [1080], "example": 1080 },
         { "name": "height", "type": "number", "required": true, "enum": [1350, 1920], "example": 1350 },
-        { "name": "html_path", "type": "string", "required": true, "rule": "path relative to assets/generated", "example": "CMP-20261215-3fa91c07/html/AST-…-feed-01.html" },
-        { "name": "png_path", "type": "string", "required": false, "rule": "set after npm run render", "example": "CMP-20261215-3fa91c07/png/AST-…-feed-01.png" },
+        { "name": "html_path", "type": "string", "required": true, "rule": "path relative to assets/generated; npm run render creates the file from the WF-04 render job", "example": "CMP-20261215-3fa91c07/html/AST-…-feed-01.html" },
+        { "name": "png_path", "type": "string", "required": false, "rule": "set by WF-04 after npm run render; null until then", "example": "CMP-20261215-3fa91c07/png/AST-…-feed-01.png" },
         { "name": "png_sha256", "type": "string", "required": false, "example": "5d0c…" },
         { "name": "drive_file_id", "type": "string", "required": false, "rule": "only when Google Drive is connected", "example": "" },
-        { "name": "render_status", "type": "string", "required": true, "enum": ["html_ready", "rendered", "uploaded", "failed"], "example": "html_ready" },
+        { "name": "render_status", "type": "string", "required": true, "enum": ["ready_to_render", "rendered", "uploaded", "failed"], "example": "ready_to_render" },
         { "name": "created_at", "type": "date", "required": true, "example": "2026-12-12T11:45:00+05:00" }
       ]
     },

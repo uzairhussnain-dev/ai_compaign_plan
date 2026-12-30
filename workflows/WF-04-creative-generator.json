@@ -1,0 +1,1468 @@
+{
+  "id": "Wf04CreativeGen1",
+  "name": "WF-04 | Creative Generator",
+  "description": "Turns validated posts into design HTML (feed and carousel 1080x1350, story and Reel cover 1080x1920), writes a render job for the host renderer, and tracks every image in creative_assets as ready_to_render, rendered or failed.",
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "4c9f71c1-4bca-4dc2-a230-be6ab9574339",
+      "name": "Start Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "campaign_id",
+              "type": "string"
+            },
+            {
+              "name": "table_prefix",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "a2f85832-8bb0-480b-a8cd-2cc9849a3824",
+      "name": "Receive Creative Request",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/home/node/.n8n-files/config/{brand,settings}.json",
+        "options": {}
+      },
+      "id": "4a289eaa-e737-4da4-a74b-48484d377e63",
+      "name": "Read Config Files",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        100
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "binaryPropertyName": "data",
+        "destinationKey": "data",
+        "options": {}
+      },
+      "id": "bd2ad982-5730-443c-afce-7eec91e73ec2",
+      "name": "Parse Config JSON",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/home/node/.n8n-files/templates/{manifest.json,_shared/base.css,_shared/motif.svg,feed-post/feed-post.html,carousel/slide.html,story/story.html,reels/reel-cover.html}",
+        "options": {}
+      },
+      "id": "ca6d8eca-da8d-4c77-a7a7-9821a1311258",
+      "name": "Read Template Files",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        100
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "data",
+        "options": {}
+      },
+      "id": "e510711c-f8e8-4a24-a811-722a95948986",
+      "name": "Parse Template Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-04 | Prepare Creative Run: checks { campaign_id?, table_prefix? } and the loaded files.\nconst errors = [];\nconst isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);\nconst blank = (v) => v === null || v === undefined || (typeof v === 'string' && v.trim() === '');\nconst docs = $('Parse Config JSON').all().map((i) => (i.json && i.json.data !== undefined ? i.json.data : i.json));\nconst brand = docs.find((x) => isObj(x) && Array.isArray(x.services) && isObj(x.visual));\nconst settings = docs.find((x) => isObj(x) && isObj(x.data) && isObj(x.ai));\nif (!brand) errors.push('config/brand.json could not be read');\nif (!settings) errors.push('config/settings.json could not be read');\n// Text extraction keeps the order of the files, not their names.\nconst names = $('Read Template Files').all().map((i) => i.json.fileName);\nconst texts = $('Parse Template Text').all().map((i) => i.json.data);\nconst files = Object.fromEntries(names.map((n, i) => [n, texts[i]]));\nfor (const f of ['manifest.json', 'base.css', 'motif.svg', 'feed-post.html', 'slide.html', 'story.html', 'reel-cover.html']) {\n  if (typeof files[f] !== 'string' || !files[f]) errors.push(`template file ${f} could not be read`);\n}\nlet run = {};\ntry {\n  if ($('Receive Creative Request').isExecuted) run = $('Receive Creative Request').first().json || {};\n} catch (e) {\n  run = {};\n}\nconst prefix = blank(run.table_prefix) ? settings && settings.data.table_prefix : run.table_prefix;\nif (typeof prefix !== 'string' || !/^[a-z][a-z0-9]{0,19}_$/.test(prefix)) errors.push(`table_prefix \"${prefix}\" is invalid`);\nconst campaignId = blank(run.campaign_id) ? null : String(run.campaign_id).trim();\nif (campaignId !== null && !/^CMP-\\d{8}-[0-9a-f]{8}$/.test(campaignId)) errors.push(`campaign_id \"${campaignId}\" is not a valid campaign ID (CMP-YYYYMMDD-xxxxxxxx)`);\nreturn [{ json: { valid: errors.length === 0, errors, table_prefix: prefix, campaign_id: campaignId, campaign_filter: campaignId ? { campaign_id: campaignId } : [{ column: 'status', value: 'content_ready' }, { column: 'status', value: 'creatives_ready' }], files } }];\n"
+      },
+      "id": "d9351de8-eb4c-41c0-afec-3679ff5a54ab",
+      "name": "Prepare Creative Run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "is-request-valid-",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "0bc969f6-00af-4db4-aa3e-514e7a3f3349",
+      "name": "Is Request Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ ($json.table_prefix === 'test_' ? '[table_prefix:test_] ' : '') + 'WF-04 rejected the request: ' + $json.errors.join('; ') }}"
+      },
+      "id": "d5d04a84-c951-4070-ac59-434d46638d77",
+      "name": "Reject Invalid Request",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "campaigns",
+            "payload": "={{ null }}",
+            "filter": "={{ $('Prepare Creative Run').first().json.campaign_filter }}",
+            "options": "={{ { table_prefix: $('Prepare Creative Run').first().json.table_prefix, match: 'any', limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "30f07c97-c332-428f-a5c9-465d2fd0212c",
+      "name": "Find Campaign",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-04 | Check Campaign: also fixes where this campaign's files live.\nconst run = $('Prepare Creative Run').first().json;\nconst rows = $input.first().json.rows || [];\nconst errors = [];\nconst campaign = run.campaign_id\n  ? rows.find((r) => r.campaign_id === run.campaign_id) || null\n  : [...rows].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] || null;\nif (!campaign) errors.push(run.campaign_id ? `campaign ${run.campaign_id} was not found in ${run.table_prefix}campaigns; run WF-01 first` : `no campaign with content in ${run.table_prefix}campaigns; run WF-03 first`);\nelse if (['cancelled', 'completed'].includes(campaign.status)) errors.push(`campaign ${campaign.campaign_id} is ${campaign.status}; no creatives are generated`);\nelse if (!/^CMP-\\d{8}-[0-9a-f]{8}$/.test(campaign.campaign_id)) errors.push(`campaign_id \"${campaign.campaign_id}\" cannot be used as a folder name`);\nconst id = campaign ? campaign.campaign_id : 'none';\nconst test = run.table_prefix === 'test_';\nreturn [{ json: { ready: errors.length === 0, errors, table_prefix: run.table_prefix, campaign, dir: test ? `_test/${id}` : id, job_file: `${test ? '_test-' : ''}${id}.render-job.json` } }];\n"
+      },
+      "id": "f4ffba69-af8a-4abc-a5ce-b215a7156155",
+      "name": "Check Campaign",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "is-campaign-ready-",
+              "leftValue": "={{ $json.ready }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "0db301c0-fa83-43d1-a17d-0f49f93d060d",
+      "name": "Is Campaign Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2160,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ ($json.table_prefix === 'test_' ? '[table_prefix:test_] ' : '') + 'WF-04 cannot make creatives for this campaign: ' + $json.errors.join('; ') }}"
+      },
+      "id": "b39c2c07-aeb4-41c0-a567-58039612795f",
+      "name": "Reject Campaign",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "generated_content",
+            "payload": "={{ null }}",
+            "filter": "={{ { campaign_id: $('Check Campaign').first().json.campaign.campaign_id } }}",
+            "options": "={{ { table_prefix: $('Prepare Creative Run').first().json.table_prefix, limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "ed9190a7-b9b8-47a3-a892-b12d5d35df3f",
+      "name": "Read Content",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "content_calendar",
+            "payload": "={{ null }}",
+            "filter": "={{ { campaign_id: $('Check Campaign').first().json.campaign.campaign_id } }}",
+            "options": "={{ { table_prefix: $('Prepare Creative Run').first().json.table_prefix, limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "62d2e461-205c-4c43-adfe-f4a19a08ec6a",
+      "name": "Read Calendar",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2640,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "creative_assets",
+            "payload": "={{ null }}",
+            "filter": "={{ { campaign_id: $('Check Campaign').first().json.campaign.campaign_id } }}",
+            "options": "={{ { table_prefix: $('Prepare Creative Run').first().json.table_prefix, limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "32c05ad0-4cd8-46c8-ae26-458ea054694c",
+      "name": "Read Existing Assets",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "=/home/node/.n8n-files/generated/{{ $('Check Campaign').first().json.dir }}/render-manifest.json",
+        "options": {}
+      },
+      "id": "edaad978-ec48-41ab-a401-7d22f3ad8744",
+      "name": "Read Render Manifest",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        3120,
+        0
+      ],
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "binaryPropertyName": "data",
+        "destinationKey": "data",
+        "options": {}
+      },
+      "id": "55587b36-128c-466d-a7b6-4fa7f2568727",
+      "name": "Parse Render Manifest",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        3360,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-04 | Plan Creatives\n// Builds the HTML of every creative with the project's template engine and compares it with\n// what is stored and what the host renderer has already made:\n//   render-manifest.json lists a PNG for exactly this HTML -> rendered\n//   the renderer reported an error for exactly this HTML   -> failed\n//   otherwise                                              -> ready_to_render\n// Only new or changed rows are saved, and asset_id is deterministic, so re-runs never\n// create duplicates. A later design or brand change sends just those creatives back.\n// SHA-256 in plain JavaScript (Code nodes on this instance cannot load node:crypto).\n// Used for deterministic IDs and config hashes, not for security. Tested against node:crypto.\nfunction sha256Hex(message) {\n  const K = [\n    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,\n    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,\n    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,\n    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,\n    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,\n    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,\n  ];\n  // UTF-8 encode\n  const bytes = [];\n  for (let i = 0; i < message.length; i++) {\n    let c = message.charCodeAt(i);\n    if (c >= 0xd800 && c <= 0xdbff && i + 1 < message.length) {\n      const d = message.charCodeAt(i + 1);\n      if (d >= 0xdc00 && d <= 0xdfff) {\n        c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00);\n        i++;\n      }\n    }\n    if (c < 0x80) bytes.push(c);\n    else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 63));\n    else if (c < 0x10000) bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));\n    else bytes.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));\n  }\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while (bytes.length % 64 !== 56) bytes.push(0);\n  const hi = Math.floor(bitLen / 0x100000000);\n  const lo = bitLen >>> 0;\n  bytes.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255, (lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);\n  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];\n  const W = new Array(64);\n  const rotr = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let off = 0; off < bytes.length; off += 64) {\n    for (let t = 0; t < 16; t++) {\n      W[t] = ((bytes[off + 4 * t] << 24) | (bytes[off + 4 * t + 1] << 16) | (bytes[off + 4 * t + 2] << 8) | bytes[off + 4 * t + 3]) >>> 0;\n    }\n    for (let t = 16; t < 64; t++) {\n      const s0 = rotr(W[t - 15], 7) ^ rotr(W[t - 15], 18) ^ (W[t - 15] >>> 3);\n      const s1 = rotr(W[t - 2], 17) ^ rotr(W[t - 2], 19) ^ (W[t - 2] >>> 10);\n      W[t] = (W[t - 16] + s0 + W[t - 7] + s1) >>> 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);\n      const ch = (e & f) ^ (~e & g);\n      const t1 = (h + S1 + ch + K[t] + W[t]) >>> 0;\n      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);\n      const maj = (a & b) ^ (a & c) ^ (b & c);\n      const t2 = (S0 + maj) >>> 0;\n      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;\n    }\n    H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;\n    H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;\n  }\n  return H.map((x) => x.toString(16).padStart(8, '0')).join('');\n}\n// JSON with sorted keys, so the same config always gives the same hash.\nfunction stableStringify(v) {\n  if (Array.isArray(v)) return `[${v.map(stableStringify).join(',')}]`;\n  if (v && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stableStringify(v[k])}`).join(',')}}`;\n  return JSON.stringify(v);\n}\n/*\n * Minimal, dependency-free template engine shared by the host renderer and\n * the n8n WF-04 Code node (paste-compatible: no imports, no ESM syntax).\n *\n * Syntax (Mustache subset):\n *   {{name}}        HTML-escaped value (dot paths allowed: {{brand.name}})\n *   {{{name}}}      raw value — ONLY for trusted partials (shared_css, motif_svg, brand_css)\n *   {{#name}}…{{/name}}  section: repeats for arrays, renders once if truthy\n *   {{^name}}…{{/name}}  inverted section: renders if falsy / empty array\n *   {{.}}           current item inside an array section; {{@index}} is 1-based\n *\n * Raw placeholders are restricted to an allow-list so AI-generated text can\n * never be injected unescaped.\n */\n'use strict';\n\nconst RAW_ALLOWED = ['shared_css', 'motif_svg', 'brand_css'];\n\nfunction escapeHtml(value) {\n  return String(value).replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\n}\n\nfunction lookup(stack, name) {\n  if (name === '.') return stack[stack.length - 1];\n  const parts = name.split('.');\n  for (let i = stack.length - 1; i >= 0; i--) {\n    const scope = stack[i];\n    if (scope !== null && typeof scope === 'object' && Object.prototype.hasOwnProperty.call(scope, parts[0])) {\n      let v = scope;\n      for (const p of parts) v = v == null ? undefined : v[p];\n      return v;\n    }\n  }\n  return undefined;\n}\n\nfunction renderTemplate(template, data) {\n  const render = (tpl, stack) => {\n    let out = tpl.replace(/\\{\\{([#^])\\s*([\\w.@]+)\\s*\\}\\}([\\s\\S]*?)\\{\\{\\/\\s*\\2\\s*\\}\\}/g, (m, type, name, inner) => {\n      const v = lookup(stack, name);\n      const truthy = Array.isArray(v) ? v.length > 0 : Boolean(v);\n      if (type === '^') return truthy ? '' : render(inner, stack);\n      if (!truthy) return '';\n      if (Array.isArray(v)) {\n        return v.map((item, idx) => render(inner, stack.concat([\n          item !== null && typeof item === 'object' ? Object.assign({}, item, { '@index': idx + 1 }) : item,\n        ]))).join('');\n      }\n      if (typeof v === 'object') return render(inner, stack.concat([v]));\n      return render(inner, stack);\n    });\n    out = out.replace(/\\{\\{\\{\\s*([\\w.@]+)\\s*\\}\\}\\}/g, (m, name) => {\n      if (!RAW_ALLOWED.includes(name)) throw new Error(`Raw placeholder not allowed: ${name}`);\n      const v = lookup(stack, name);\n      return v == null ? '' : String(v);\n    });\n    out = out.replace(/\\{\\{\\s*([\\w.@]+)\\s*\\}\\}/g, (m, name) => {\n      const v = lookup(stack, name);\n      return v == null ? '' : escapeHtml(v);\n    });\n    return out;\n  };\n  const html = render(template, [data]);\n  const leftover = html.match(/\\{\\{[^}]*\\}\\}/);\n  if (leftover) throw new Error(`Unresolved template tag: ${leftover[0]}`);\n  return html;\n}\n\n/* Brand tokens -> CSS custom properties. Values are validated hex colours,\n * numeric weights and font names, so the output is safe to inline raw. */\nfunction brandCss(brand, size) {\n  const c = brand.visual.colors;\n  const t = brand.visual.typography;\n  const safeFont = (f) => String(f).replace(/[^A-Za-z0-9 \\-]/g, '');\n  const safeStack = String(t.fallback_stack).replace(/[^A-Za-z0-9 ,'\\-]/g, '');\n  const hex = (v) => (/^#[0-9A-Fa-f]{6}$/.test(v) ? v : '#000000');\n  const lines = [\n    `--w:${Number(size.width)}px`, `--h:${Number(size.height)}px`,\n    `--c-primary:${hex(c.primary)}`, `--c-primary-dark:${hex(c.primary_dark)}`, `--c-accent:${hex(c.accent)}`,\n    `--c-background:${hex(c.background)}`, `--c-surface:${hex(c.surface)}`, `--c-ink:${hex(c.ink)}`,\n    `--c-muted:${hex(c.muted)}`, `--c-on-primary:${hex(c.on_primary)}`,\n    `--f-heading:'${safeFont(t.heading_family)}', ${safeStack}`, `--f-body:'${safeFont(t.body_family)}', ${safeStack}`,\n    `--w-heading:${Number(t.heading_weight) || 800}`, `--w-body:${Number(t.body_weight) || 400}`,\n  ];\n  return `:root{${lines.join(';')}}`;\n}\n\n/* Derived presentation fields: no JavaScript runs at render time, so text\n * fitting is decided here from text length. */\nfunction deriveFields(fields) {\n  const d = Object.assign({}, fields);\n  const len = String(d.headline || d.title || '').length;\n  d.headline_class = len <= 38 ? 'hl-s' : len <= 70 ? 'hl-m' : 'hl-l';\n  d.has_points = Array.isArray(d.points) && d.points.length > 0;\n  if (d.slide_number && d.slide_total) {\n    d.dots = Array.from({ length: Number(d.slide_total) }, (_, i) => ({ active: i + 1 === Number(d.slide_number) }));\n    d.slide_counter = `${d.slide_number}/${d.slide_total}`;\n  }\n  if (d.slide_kind) {\n    d.is_cover = d.slide_kind === 'cover';\n    d.is_content = d.slide_kind === 'content';\n    d.is_cta = d.slide_kind === 'cta';\n  }\n  return d;\n}\n\n/* Validate fields against a templates/manifest.json entry. */\nfunction checkRequired(entry, fields) {\n  const missing = entry.required.filter((k) => fields[k] === undefined || fields[k] === null || fields[k] === '');\n  if (missing.length) throw new Error(`Template ${entry.id}: missing required field(s): ${missing.join(', ')}`);\n  for (const [k, max] of Object.entries(entry.max_length || {})) {\n    if (fields[k] != null && String(fields[k]).length > max) throw new Error(`Template ${entry.id}: field \"${k}\" exceeds ${max} chars`);\n  }\n}\n\n/* Build a complete HTML document for one creative. */\nfunction buildCreative({ entry, templateHtml, sharedCss, motifSvg, brand, fields }) {\n  checkRequired(entry, fields);\n  const data = Object.assign({}, deriveFields(fields), {\n    brand_name: brand.brand_name,\n    handle: brand.handle,\n    brand_css: brandCss(brand, entry),\n    shared_css: sharedCss,\n    motif_svg: motifSvg,\n    template_id: entry.id,\n    width: entry.width,\n    height: entry.height,\n  });\n  return renderTemplate(templateHtml, data);\n}\n\nif (typeof module !== 'undefined') {\n  module.exports = { escapeHtml, renderTemplate, brandCss, deriveFields, checkRequired, buildCreative, RAW_ALLOWED };\n}\n// Maps one generated_content row to the design templates in templates/manifest.json.\n// Returns [{ asset_id, asset_type, template_id, fields }]: one creative for a feed post,\n// story or Reel cover, one per slide for a carousel.\nfunction fitLine(text, max) {\n  const t = String(text ?? '').replace(/\\s+/g, ' ').trim();\n  if (t.length <= max) return t;\n  const cut = t.slice(0, max - 1);\n  // Prefer a complete sentence, then a complete word.\n  const sentence = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));\n  if (sentence > max * 0.4) return cut.slice(0, sentence + 1);\n  const word = cut.lastIndexOf(' ');\n  return `${cut.slice(0, word > max / 2 ? word : max - 1).replace(/[\\s,;:.\\-]+$/, '')}…`;\n}\n// Text must never look like a template tag ({{…}}) to the template engine.\nconst plainText = (v) => (typeof v === 'string' ? v.replace(/\\{\\{/g, '{ {').replace(/\\}\\}/g, '} }') : v);\nconst pad2 = (n) => String(n).padStart(2, '0');\n\nfunction creativeSpecs(row, slot, brand) {\n  if (!/^[A-Za-z0-9-]+$/.test(row.content_id)) throw new Error(`content_id \"${row.content_id}\" cannot be used in a file name`);\n  const service = brand.services.find((s) => s.id === (slot && slot.service_id));\n  const label = service ? fitLine(service.short, 30) : null;\n  const eyebrow = fitLine((slot && slot.content_pillar) || label || 'Automation basics', 40);\n  const parts = String(row.caption).split(/\\n\\s*\\n/).map((p) => p.trim()).filter(Boolean);\n  const isCta = (p) => p.replace(/[.!]$/, '') === row.cta;\n  const intro = parts.find((p) => p !== row.hook && !p.startsWith('•') && !isCta(p)) || null;\n  const points = parts.filter((p) => p.startsWith('•')).flatMap((p) => p.split('\\n')).map((l) => fitLine(l.replace(/^•\\s*/, '').split(': ')[0], 44)).filter(Boolean).slice(0, 3);\n  const make = (variant, n, asset_type, template_id, fields) => ({\n    asset_id: `AST-${row.content_id}-${variant}-${pad2(n)}`,\n    asset_type,\n    template_id,\n    fields: Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => [k, Array.isArray(v) ? v.map(plainText) : plainText(v)])),\n  });\n  if (row.format === 'feed_post') {\n    return [make('feed', 1, 'feed', 'feed-post/feed-post', { service_label: label, eyebrow, headline: row.hook, body: points.length ? null : fitLine(intro, 140), points: points.length ? points : null, cta: row.cta, footer_note: 'Practical automation tips' })];\n  }\n  if (row.format === 'story') {\n    return [make('story', 1, 'story', 'story/story', { eyebrow, headline: row.hook, body: intro ? fitLine(intro, 170) : null, cta: row.cta })];\n  }\n  if (row.format === 'reel') return [make('reel', 1, 'reel_cover', 'reels/reel-cover', { eyebrow, headline: row.hook })];\n  if (row.format === 'carousel') {\n    const slides = JSON.parse(row.carousel_slides || '[]');\n    if (slides.length < 2) throw new Error(`${row.content_id}: a carousel needs slides`);\n    return slides.map((s, i) => {\n      const kind = i === 0 ? 'cover' : i === slides.length - 1 ? 'cta' : 'content';\n      // The call to action is a button on the last slide, so it is not repeated in the text.\n      const body = kind === 'cta' ? String(s.body).replace(`${row.cta}.`, '').trim() : s.body;\n      return make('carousel', i + 1, 'carousel_slide', 'carousel/slide', {\n        slide_kind: kind,\n        slide_number: i + 1,\n        slide_total: slides.length,\n        slide_index_label: kind === 'content' ? pad2(i) : null,\n        eyebrow: kind === 'cover' ? label || eyebrow : null,\n        title: s.title,\n        body: fitLine(body, { cover: 170, content: 260, cta: 180 }[kind]),\n        cta: kind === 'cta' ? row.cta : null,\n      });\n    });\n  }\n  throw new Error(`${row.content_id}: unknown format \"${row.format}\"`);\n}\nconst run = $('Prepare Creative Run').first().json;\nconst { campaign, table_prefix, dir } = $('Check Campaign').first().json;\nconst docs = $('Parse Config JSON').all().map((i) => (i.json && i.json.data !== undefined ? i.json.data : i.json));\nconst brand = docs.find((x) => x && Array.isArray(x.services) && x.visual);\nconst mine = (n) => ($(n).first().json.rows || []).filter((r) => r.campaign_id === campaign.campaign_id);\nconst content = mine('Read Content');\nconst calendar = mine('Read Calendar').filter((r) => r.status !== 'skipped');\nconst stored = new Map(mine('Read Existing Assets').map((r) => [r.asset_id, r]));\nconst manifestItem = $input.first().json || {};\nconst render = manifestItem.data && Array.isArray(manifestItem.data.files) ? manifestItem.data : { files: [], failed: [] };\nconst now = new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace('Z', '+05:00');\nconst errors = [];\nconst warnings = [];\n\n// Newest version per slot; text that still needs review gets no design.\nconst latest = new Map();\nfor (const c of content) if (!latest.has(c.calendar_id) || latest.get(c.calendar_id).version < c.version) latest.set(c.calendar_id, c);\nconst usable = [...latest.values()].filter((c) => ['validated', 'approved'].includes(c.status)).sort((a, b) => a.content_id.localeCompare(b.content_id));\nconst held = latest.size - usable.length;\nif (content.length === 0) errors.push(`campaign ${campaign.campaign_id} has no content in ${table_prefix}generated_content; run WF-03 first`);\nelse if (usable.length === 0) errors.push(`none of the ${latest.size} posts of ${campaign.campaign_id} is validated or approved; review them first`);\nif (held > 0 && usable.length > 0) warnings.push(`${held} post(s) skipped: not validated or approved`);\n\nif (/PLACEHOLDER/.test(`${brand.brand_name} ${brand.handle}`)) warnings.push('the designs show the placeholder brand name; set the real one in config/brand.json, run WF-04 and render again before publishing');\n\nconst manifest = JSON.parse(run.files['manifest.json']);\nconst assets = [];\nconst rows = [];\nconst counts = { posts: usable.length, assets: 0, created: 0, updated: 0, skipped_unchanged: 0, ready_to_render: 0, rendered: 0, failed: 0 };\nconst finishedContent = [];\nfor (const c of errors.length ? [] : usable) {\n  let finished = true;\n  for (const spec of creativeSpecs(c, calendar.find((s) => s.calendar_id === c.calendar_id), brand)) {\n    const entry = manifest.templates.find((t) => t.id === spec.template_id);\n    const html = buildCreative({ entry, templateHtml: run.files[entry.file.split('/').pop()], sharedCss: run.files['base.css'], motifSvg: run.files['motif.svg'], brand, fields: spec.fields });\n    const hash = sha256Hex(html);\n    const htmlPath = `${dir}/html/${spec.asset_id}.html`;\n    const isThis = (f) => f.html === htmlPath && f.html_sha256 === hash;\n    const png = render.files.find((f) => isThis(f) && f.width === entry.width && f.height === entry.height);\n    const failed = !png && (render.failed || []).find(isThis);\n    if (png && png.qa_issues && png.qa_issues.length) warnings.push(`${spec.asset_id}: ${png.qa_issues.join('; ')}`);\n    if (failed) warnings.push(`${spec.asset_id}: render failed (${String(failed.error).slice(0, 120)})`);\n    const old = stored.get(spec.asset_id);\n    const row = {\n      asset_id: spec.asset_id,\n      content_id: c.content_id,\n      campaign_id: campaign.campaign_id,\n      asset_type: spec.asset_type,\n      template_id: spec.template_id,\n      width: entry.width,\n      height: entry.height,\n      html_path: htmlPath,\n      png_path: png ? png.png : null,\n      png_sha256: png ? png.sha256 : null,\n      drive_file_id: null,\n      render_status: png ? 'rendered' : failed ? 'failed' : 'ready_to_render',\n      created_at: old ? old.created_at : now,\n    };\n    // An uploaded image stays \"uploaded\" as long as it is still the same image.\n    if (old && old.render_status === 'uploaded' && old.png_sha256 === row.png_sha256) Object.assign(row, { render_status: 'uploaded', drive_file_id: old.drive_file_id });\n    const same = old && Object.keys(row).every((k) => (old[k] ?? null) === row[k]);\n    counts.assets++;\n    counts[row.render_status === 'uploaded' ? 'rendered' : row.render_status]++;\n    if (same) counts.skipped_unchanged++;\n    else {\n      rows.push(row);\n      counts[old ? 'updated' : 'created']++;\n    }\n    if (!png) finished = false;\n    assets.push({ asset_id: spec.asset_id, template_id: spec.template_id, width: entry.width, height: entry.height, html_path: htmlPath, png_path: `${dir}/png/${spec.asset_id}.png`, html_sha256: hash, html });\n  }\n  if (finished) finishedContent.push(c.calendar_id);\n}\nconst slotIds = calendar.filter((s) => finishedContent.includes(s.calendar_id) && s.status === 'content_generated').map((s) => s.calendar_id);\nconst allDone = calendar.length > 0 && calendar.every((s) => finishedContent.includes(s.calendar_id));\nconst pending = counts.ready_to_render + counts.failed;\nreturn [\n  {\n    json: {\n      ready: errors.length === 0,\n      errors,\n      warnings,\n      table_prefix,\n      counts,\n      pending,\n      has_rows: rows.length > 0,\n      needs_job: pending > 0,\n      rows,\n      mark_filter: (slotIds.length ? slotIds : ['none']).map((id) => ({ column: 'calendar_id', value: id })),\n      new_campaign_status: allDone && campaign.status === 'content_ready' ? 'creatives_ready' : campaign.status,\n      // The complete job for the host renderer; it skips creatives whose PNG is up to date.\n      job_json: JSON.stringify({ schema_version: 1, campaign_id: campaign.campaign_id, dir, created_at: now, assets }),\n    },\n  },\n];\n"
+      },
+      "id": "120f9f72-378e-4bbb-abe3-d5d92a56d0b8",
+      "name": "Plan Creatives",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "is-content-ready-",
+              "leftValue": "={{ $json.ready }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "e14da9b7-d140-4387-afa6-2bb2c3985b00",
+      "name": "Is Content Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3840,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ ($json.table_prefix === 'test_' ? '[table_prefix:test_] ' : '') + 'WF-04 has nothing to design: ' + $json.errors.join('; ') }}"
+      },
+      "id": "e0bb6ef5-2557-4386-a17a-4450a2123445",
+      "name": "Reject Content",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        4080,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "anything-to-render-",
+              "leftValue": "={{ $json.needs_job }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "bbf2e205-17f9-4c9c-aa07-720fcebede4a",
+      "name": "Anything To Render?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        4080,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "job_json",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "render-job.json"
+        }
+      },
+      "id": "bd7e9ba6-effa-430d-aea8-8c367a96dc00",
+      "name": "Make Render Job File",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.2,
+      "position": [
+        4320,
+        -150
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "=/home/node/.n8n-files/generated/{{ $('Check Campaign').first().json.job_file }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "ab886cf5-1177-4e37-a5b9-d21806b30636",
+      "name": "Write Render Job",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        4560,
+        -150
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "any-assets-to-save-",
+              "leftValue": "={{ $('Plan Creatives').first().json.has_rows }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "f6b69dd1-fdfb-42f3-a7ad-713c6bc4c137",
+      "name": "Any Assets To Save?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        4800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "upsert",
+            "table": "creative_assets",
+            "payload": "={{ $('Plan Creatives').first().json.rows }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: $('Prepare Creative Run').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "61c23482-190b-4499-a813-efa4618996d3",
+      "name": "Save Creative Assets",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        5040,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "update",
+            "table": "content_calendar",
+            "payload": "={{ { status: 'creative_ready' } }}",
+            "filter": "={{ $('Plan Creatives').first().json.mark_filter }}",
+            "options": "={{ { table_prefix: $('Prepare Creative Run').first().json.table_prefix, match: 'any' } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "26582aab-3093-453d-af05-219a9bd2733f",
+      "name": "Mark Creatives Ready",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        5280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "update",
+            "table": "campaigns",
+            "payload": "={{ { status: $('Plan Creatives').first().json.new_campaign_status, updated_at: new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace('Z', '+05:00') } }}",
+            "filter": "={{ { campaign_id: $('Check Campaign').first().json.campaign.campaign_id } }}",
+            "options": "={{ { table_prefix: $('Prepare Creative Run').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "f7f5c18d-5ed0-4084-ac10-157965ca7e90",
+      "name": "Update Campaign Status",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        5520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-04 | Build Run Result\nconst plan = $('Plan Creatives').first().json;\nconst { campaign, dir, job_file } = $('Check Campaign').first().json;\nconst c = plan.counts;\nconst status = c.created ? 'created' : c.updated ? 'updated' : plan.pending ? 'waiting_for_render' : 'already_complete';\nconst message = `Creatives: ${c.assets} for ${c.posts} posts (${c.created} new, ${c.updated} updated, ${c.skipped_unchanged} unchanged); ${c.rendered} rendered, ${c.ready_to_render} ready to render, ${c.failed} failed`;\nreturn [\n  {\n    json: {\n      ok: true,\n      workflow: $workflow.name,\n      status,\n      campaign_id: campaign.campaign_id,\n      campaign_status: plan.new_campaign_status,\n      message,\n      table_prefix: plan.table_prefix,\n      ids: { campaign_id: campaign.campaign_id },\n      counts: c,\n      render_job: plan.pending ? `assets/generated/${job_file}` : null,\n      next_step: plan.pending ? `Run \"npm run render -- --dir ${dir}\" on the laptop, then run WF-04 again` : null,\n      warnings: plan.warnings,\n    },\n  },\n];\n"
+      },
+      "id": "15ad87be-d379-4703-ac79-2c1cb1b81f08",
+      "name": "Build Run Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "log",
+            "table": "={{ null }}",
+            "payload": "={{ { workflow: $workflow.name, execution_id: String($execution.id), level: $json.warnings.length ? 'warn' : 'info', event: 'creatives_' + $json.status, entity_id: $json.campaign_id, message: $json.message } }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: $('Prepare Creative Run').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "ffab268c-9bb9-461c-aec4-3c2e75ed5f6a",
+      "name": "Log Creative Run",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        6000,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-04 | Return Run Result: the summary is the last output, after it was logged.\nreturn [{ json: $('Build Run Result').first().json }];\n"
+      },
+      "id": "4ceb2d0f-70d2-412d-a7d7-3921b90d6770",
+      "name": "Return Run Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6240,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Start Manually": {
+      "main": [
+        [
+          {
+            "node": "Read Config Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive Creative Request": {
+      "main": [
+        [
+          {
+            "node": "Read Config Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Config Files": {
+      "main": [
+        [
+          {
+            "node": "Parse Config JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Config JSON": {
+      "main": [
+        [
+          {
+            "node": "Read Template Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Template Files": {
+      "main": [
+        [
+          {
+            "node": "Parse Template Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Template Text": {
+      "main": [
+        [
+          {
+            "node": "Prepare Creative Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Creative Run": {
+      "main": [
+        [
+          {
+            "node": "Is Request Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Request Valid?": {
+      "main": [
+        [
+          {
+            "node": "Find Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Invalid Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Campaign": {
+      "main": [
+        [
+          {
+            "node": "Check Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Campaign": {
+      "main": [
+        [
+          {
+            "node": "Is Campaign Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Campaign Ready?": {
+      "main": [
+        [
+          {
+            "node": "Read Content",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Content": {
+      "main": [
+        [
+          {
+            "node": "Read Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Calendar": {
+      "main": [
+        [
+          {
+            "node": "Read Existing Assets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Assets": {
+      "main": [
+        [
+          {
+            "node": "Read Render Manifest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Render Manifest": {
+      "main": [
+        [
+          {
+            "node": "Parse Render Manifest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Render Manifest": {
+      "main": [
+        [
+          {
+            "node": "Plan Creatives",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Creatives": {
+      "main": [
+        [
+          {
+            "node": "Is Content Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Content Ready?": {
+      "main": [
+        [
+          {
+            "node": "Anything To Render?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything To Render?": {
+      "main": [
+        [
+          {
+            "node": "Make Render Job File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Any Assets To Save?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make Render Job File": {
+      "main": [
+        [
+          {
+            "node": "Write Render Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Render Job": {
+      "main": [
+        [
+          {
+            "node": "Any Assets To Save?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Assets To Save?": {
+      "main": [
+        [
+          {
+            "node": "Save Creative Assets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Creatives Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Creative Assets": {
+      "main": [
+        [
+          {
+            "node": "Mark Creatives Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Creatives Ready": {
+      "main": [
+        [
+          {
+            "node": "Update Campaign Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Campaign Status": {
+      "main": [
+        [
+          {
+            "node": "Build Run Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Run Result": {
+      "main": [
+        [
+          {
+            "node": "Log Creative Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Creative Run": {
+      "main": [
+        [
+          {
+            "node": "Return Run Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": false,
+    "callerPolicy": "workflowsFromSameOwner",
+    "timezone": "Asia/Karachi",
+    "errorWorkflow": "Wf99ErrorHandler"
+  },
+  "staticData": null,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "generatedBy": "scripts/build-workflows.mjs"
+  },
+  "tags": []
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Render creative HTML files to PNG with a local headless Chromium.
 //
-//   npm run render                 render new/changed assets/generated/**/html/*.html
+//   npm run render                 unpack WF-04 render jobs, then render new/changed HTML
 //   npm run render -- --force      re-render everything
 //   npm run render -- --dir CMP-…  only one campaign folder
 //   npm run render:samples         build + render the sample creatives (tests/fixtures)
@@ -9,8 +9,10 @@
 // Safety: JavaScript is disabled in pages, all network requests are blocked,
 // fonts are embedded locally. Nothing is uploaded anywhere.
 import { readFileSync, writeFileSync, mkdirSync, statSync, existsSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join, relative, dirname, basename } from 'node:path';
 import { chromium } from 'playwright-core';
+import { unpackJobs } from './lib/render-jobs.mjs';
 import { P, readJson, sha256, loadProject, buildFromFixture, pngSize, walk, findChromium, fontFaceCss } from './lib/project.mjs';
 
 const args = process.argv.slice(2);
@@ -39,6 +41,10 @@ function readSize(html, file) {
 
 async function main() {
   if (SAMPLES) buildSamples();
+  else {
+    const u = unpackJobs(P.generated, ONLY_DIR);
+    if (u.jobs) console.log(`WF-04 render jobs: ${u.jobs} (${u.written} HTML files new or changed, ${u.unchanged} unchanged)`);
+  }
   const base = ONLY_DIR ? join(P.generated, ONLY_DIR) : SAMPLES ? join(P.generated, '_samples') : P.generated;
   const htmlFiles = walk(base, (p) => p.endsWith('.html') && basename(dirname(p)) === 'html').sort();
   const jobs = htmlFiles.map((html) => ({ html, png: join(dirname(dirname(html)), 'png', basename(html).replace(/\.html$/, '.png')) }))
@@ -53,11 +59,18 @@ async function main() {
 
   const manifests = new Map();
   let failures = 0;
-  try {
-    for (const job of jobs) {
+  // A few pages at a time: faster, without loading the whole laptop.
+  const queue = [...jobs];
+  const worker = async () => {
+    for (let job = queue.shift(); job; job = queue.shift()) {
       const rel = relative(P.generated, job.html);
+      // The manifest lives next to html/ and png/, so WF-04 finds it by campaign folder.
+      const campaignDir = dirname(dirname(rel));
+      if (!manifests.has(campaignDir)) manifests.set(campaignDir, { files: [], failed: [] });
+      let htmlHash = null;
       try {
         const html = readFileSync(job.html, 'utf8');
+        htmlHash = sha256(Buffer.from(html, 'utf8'));
         const size = readSize(html, rel);
         const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 1, javaScriptEnabled: false, offline: true });
         await ctx.route('**/*', (route) => (route.request().url().startsWith('data:') ? route.continue() : route.abort()));
@@ -84,26 +97,29 @@ async function main() {
         const buf = readFileSync(job.png);
         const real = pngSize(buf);
         if (real.width !== size.width || real.height !== size.height) throw new Error(`PNG is ${real.width}x${real.height}, expected ${size.width}x${size.height}`);
-        const campaignDir = relative(P.generated, job.html).split('/')[0];
-        if (!manifests.has(campaignDir)) manifests.set(campaignDir, []);
-        manifests.get(campaignDir).push({ html: relative(P.generated, job.html), png: relative(P.generated, job.png), width: real.width, height: real.height, bytes: buf.length, sha256: sha256(buf), qa_issues: qa });
+        manifests.get(campaignDir).files.push({ html: rel, html_sha256: htmlHash, png: relative(P.generated, job.png), width: real.width, height: real.height, bytes: buf.length, sha256: sha256(buf), qa_issues: qa });
         console.log(`${qa.length ? 'WARN' : ' OK '} ${real.width}x${real.height}  ${relative(P.generated, job.png)}${qa.length ? '  <- ' + qa.join('; ') : ''}`);
       } catch (err) {
         failures++;
+        manifests.get(campaignDir).failed.push({ html: rel, html_sha256: htmlHash, error: String(err.message).slice(0, 300) });
         console.error(`FAIL ${rel}: ${err.message}`);
       }
     }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2)), jobs.length) }, worker));
   } finally {
     await browser.close();
   }
-  for (const [dir, files] of manifests) {
+  for (const [dir, { files, failed }] of manifests) {
     const p = join(P.generated, dir, 'render-manifest.json');
-    const prev = existsSync(p) ? readJson(p) : { files: [] };
-    const byPng = new Map(prev.files.map((f) => [f.png, f]));
-    for (const f of files) byPng.set(f.png, f);
-    writeFileSync(p, JSON.stringify({ rendered_at: new Date().toISOString(), renderer: 'scripts/render.mjs', files: [...byPng.values()].sort((a, b) => a.png.localeCompare(b.png)) }, null, 2));
+    const prev = existsSync(p) ? readJson(p) : {};
+    const done = new Set([...files, ...failed].map((f) => f.html));
+    const keep = (list) => (list || []).filter((f) => !done.has(f.html));
+    const byHtml = (a, b) => a.html.localeCompare(b.html);
+    writeFileSync(p, JSON.stringify({ rendered_at: new Date().toISOString(), renderer: 'scripts/render.mjs', files: [...keep(prev.files), ...files].sort(byHtml), failed: [...keep(prev.failed), ...failed].sort(byHtml) }, null, 2));
   }
-  const warned = [...manifests.values()].flat().filter((f) => f.qa_issues.length).length;
+  const warned = [...manifests.values()].flatMap((m) => m.files).filter((f) => f.qa_issues.length).length;
   console.log(`\nRendered ${jobs.length - failures}/${jobs.length}; layout warnings: ${warned}; failures: ${failures}`);
   if (failures) process.exitCode = 1;
 }
