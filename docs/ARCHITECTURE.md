@@ -125,7 +125,7 @@ n8n cannot run host commands (Execute Command is disabled by default and stays d
 
 ## 8. Publishing and ads
 
-- **Default: manual publishing.** WF-05 builds a publishing package (PNGs, caption, hashtags, alt text and the suggested time in PKT). You schedule it in Meta Business Suite and confirm it in the approval form. The record moves `pending → approved → prepared → scheduled_manually`, and `published_at` is recorded only when you confirm it.
+- **Default: manual publishing.** WF-05 builds a publishing package (PNGs, caption, hashtags, alt text and the suggested time in PKT). You approve named posts in WF-05, post them yourself in Meta Business Suite and confirm with `mark_published`. The record moves `pending → approved → prepared → scheduled_manually`, and `published_at` is recorded only when you confirm it.
 - **Optional: Instagram Graph API publishing.** This needs a Business or Creator account, a Meta app with publishing permission, and images at a **public HTTPS URL**. A localhost-only setup cannot provide that URL, so this path stays disabled unless you add public image hosting later. See [INTEGRATIONS.md](INTEGRATIONS.md).
 - **Ads:** created, funded and launched only by you in Meta Ads Manager. WF-06 only **reads** results, from a CSV export or from the read-only Marketing API Insights.
 

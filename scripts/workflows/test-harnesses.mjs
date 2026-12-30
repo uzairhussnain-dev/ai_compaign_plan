@@ -2,6 +2,7 @@
 // scripts/test-workflows.sh. They use test_ tables only and drop them afterwards.
 import { callWf00, codeNode, IDS, injectShared, NAMES, readCode, switchRules, workflow, workflowInputs, workflowRef } from './lib.mjs';
 import { makeWf03 } from './wf-03-ai-content-generator.mjs';
+import { REVIEW_INPUTS } from './wf-05-content-approval-publishing.mjs';
 
 const SRC = 'tests/workflows/src';
 const FAKE = readCode(`${SRC}/wf99-fake-secrets.js`);
@@ -454,6 +455,71 @@ export const testWf04Sync = workflow({
   ],
 });
 
+// ---- WF-05 in two parts, with the real host renderer between them.
+const reviewRun = REVIEW_INPUTS.map((f) => ({ ...f, value: `={{ $json.${f.name} ?? null }}` }));
+
+export const testWf05Build = workflow({
+  id: IDS.TEST_WF05_BUILD,
+  name: NAMES.TEST_WF05_BUILD,
+  description: 'Creates a test campaign with content and creatives that are not rendered yet, and checks that WF-05 blocks approval and packaging. Leaves the test tables for part 2.',
+  nodes: [
+    manualTrigger('Start Tests'),
+    runnerTrigger(),
+    callWf00Node('Drop Old Test Tables', [240, 0], { action: 'drop_test_tables', options: T01 }, { onError: 'continueRegularOutput' }),
+    callWf01('Create Campaign', [480, 0], 'Automated approval test'),
+    callChild('Plan Campaign', [720, 0], 'WF02', contentRun('={{ $json.campaign_id }}', '={{ { enabled: false } }}'), {}, 'once'),
+    callChild('Write Content', [960, 0], 'WF03', contentRun('={{ $json.campaign_id }}', '={{ { enabled: false } }}'), {}, 'once'),
+    callChild('Build Creatives', [1200, 0], 'WF04', creativeRun, {}, 'once'),
+    codeNode('Build Test Cases', `${SRC}/wf05-cases-not-rendered.js`, [1440, 0]),
+    callChild('Run WF-05', [1680, 0], 'WF05', reviewRun, { onError: 'continueRegularOutput' }),
+    { ...listTest('Read Publishing Logs', [1920, 0], 'publishing_logs'), executeOnce: true },
+    codeNode('Check Results', `${SRC}/wf05-check-not-rendered.js`, [2160, 0]),
+  ],
+  edges: [
+    ['Receive Runner Call', 'Drop Old Test Tables'],
+    ...chain(['Start Tests', 'Drop Old Test Tables', 'Create Campaign', 'Plan Campaign', 'Write Content', 'Build Creatives', 'Build Test Cases', 'Run WF-05', 'Read Publishing Logs', 'Check Results']),
+  ],
+});
+
+export const testWf05Review = workflow({
+  id: IDS.TEST_WF05_REVIEW,
+  name: NAMES.TEST_WF05_REVIEW,
+  description: 'After rendering: runs every WF-05 action and every blocked case in order, checks publishing logs, statuses and error log, and drops the test tables. The package file is checked on the host.',
+  nodes: [
+    manualTrigger('Start Tests'),
+    runnerTrigger(),
+    listTest('Find Test Campaign', [240, 0], 'campaigns'),
+    codeNode('Use Test Campaign', `${SRC}/wf05-use-campaign.js`, [480, 0]),
+    callChild('Record Renders', [720, 0], 'WF04', creativeRun, {}, 'once'),
+    codeNode('Build Test Cases', `${SRC}/wf05-cases-rendered.js`, [960, 0]),
+    callChild('Run WF-05', [1200, 0], 'WF05', reviewRun, { onError: 'continueRegularOutput' }),
+    {
+      ...callWf00Node('Unrender One Approved Image', [1440, 0], {
+        action: 'update',
+        table: 'creative_assets',
+        payload: "={{ { render_status: 'ready_to_render', png_path: null, png_sha256: null } }}",
+        filter: "={{ { asset_id: 'AST-CNT-CAL-' + $('Use Test Campaign').first().json.campaign_id + '-D2-02-v1-reel-01' } }}",
+        options: T01,
+      }),
+      executeOnce: true,
+    },
+    codeNode('Repeat Packaging', `${SRC}/wf05-case-unrendered.js`, [1680, 0]),
+    callChild('Run WF-05 With Unrendered Image', [1920, 0], 'WF05', reviewRun, { onError: 'continueRegularOutput' }, 'once'),
+    listTest('Read Publishing Logs', [2160, 0], 'publishing_logs'),
+    listTest('Read Content', [2400, 0], 'generated_content'),
+    listTest('Read Calendar', [2640, 0], 'content_calendar'),
+    listTest('Read Execution Log', [2880, 0], 'execution_log'),
+    listTest('Read Error Log', [3120, 0], 'error_log'),
+    codeNode('Check Results', `${SRC}/wf05-check-rendered.js`, [3360, 0]),
+    callWf00Node('Drop Test Tables', [3600, 0], { action: 'drop_test_tables', options: T01 }, { onError: 'continueRegularOutput' }),
+    codeNode('Report Result', `${SRC}/wf05-report-result.js`, [3840, 0]),
+  ],
+  edges: [
+    ['Receive Runner Call', 'Find Test Campaign'],
+    ...chain(['Start Tests', 'Find Test Campaign', 'Use Test Campaign', 'Record Renders', 'Build Test Cases', 'Run WF-05', 'Unrender One Approved Image', 'Repeat Packaging', 'Run WF-05 With Unrendered Image', 'Read Publishing Logs', 'Read Content', 'Read Calendar', 'Read Execution Log', 'Read Error Log', 'Check Results', 'Drop Test Tables', 'Report Result']),
+  ],
+});
+
 // Webhook entry point for scripts/test-workflows.sh. Accepts requests from inside the
 // n8n container only (IP allow-list 127.0.0.1/::1; n8n itself listens on 127.0.0.1).
 // It is published only while the tests run, then unpublished again.
@@ -461,7 +527,7 @@ export const RUNNER_PATH = 'insta-tests-e2c49bf9-e88e-4328-9d2f-bb5245318d15';
 export const testRunner = workflow({
   id: IDS.TEST_RUNNER,
   name: NAMES.TEST_RUNNER,
-  description: 'Starts the TEST harnesses inside the n8n server. POST {"suite":"ping"|"wf00"|"wf99"|"wf01"|"wf02"|"wf03"|"wf04-build"|"wf04-rendered"}. Localhost only; published only during npm run test:workflows.',
+  description: 'Starts the TEST harnesses inside the n8n server. POST {"suite":"ping"|"wf00"|"wf99"|"wf01"|"wf02"|"wf03"|"wf04-build"|"wf04-rendered"|"wf05-build"|"wf05-rendered"}. Localhost only; published only during npm run test:workflows.',
   nodes: [
     {
       name: 'Receive Test Request',
@@ -483,7 +549,7 @@ export const testRunner = workflow({
       type: 'n8n-nodes-base.switch',
       typeVersion: 3.5,
       position: [240, 0],
-      parameters: switchRules('={{ $json.body.suite }}', ['ping', 'wf00', 'wf99', 'wf01', 'wf02', 'wf03', 'wf04-build', 'wf04-rendered']),
+      parameters: switchRules('={{ $json.body.suite }}', ['ping', 'wf00', 'wf99', 'wf01', 'wf02', 'wf03', 'wf04-build', 'wf04-rendered', 'wf05-build', 'wf05-rendered']),
     },
     codeNode('Answer Ping', `${SRC}/runner-answer-ping.js`, [480, -200]),
     callHarness('Run WF-00 Suite', [480, 0], IDS.TEST_WF00, NAMES.TEST_WF00),
@@ -493,6 +559,8 @@ export const testRunner = workflow({
     callHarness('Run WF-03 Suite', [480, 800], IDS.TEST_WF03, NAMES.TEST_WF03),
     callHarness('Run WF-04 Suite, Part 1', [480, 1000], IDS.TEST_WF04_BUILD, NAMES.TEST_WF04_BUILD),
     callHarness('Run WF-04 Suite, Part 2', [480, 1200], IDS.TEST_WF04_SYNC, NAMES.TEST_WF04_SYNC),
+    callHarness('Run WF-05 Suite, Part 1', [480, 1400], IDS.TEST_WF05_BUILD, NAMES.TEST_WF05_BUILD),
+    callHarness('Run WF-05 Suite, Part 2', [480, 1600], IDS.TEST_WF05_REVIEW, NAMES.TEST_WF05_REVIEW),
   ],
   edges: [
     ['Receive Test Request', 'Choose Suite'],
@@ -504,5 +572,7 @@ export const testRunner = workflow({
     ['Choose Suite', 'Run WF-03 Suite', 5],
     ['Choose Suite', 'Run WF-04 Suite, Part 1', 6],
     ['Choose Suite', 'Run WF-04 Suite, Part 2', 7],
+    ['Choose Suite', 'Run WF-05 Suite, Part 1', 8],
+    ['Choose Suite', 'Run WF-05 Suite, Part 2', 9],
   ],
 });

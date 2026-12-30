@@ -192,7 +192,7 @@ test('WF-00 validate: bootstrap lists all 12 tables with prefix', async () => {
   assert.equal(r.valid, true);
   assert.equal(r.table_defs.length, 12);
   assert.ok(r.table_defs.every((t) => t.table_name.startsWith('test_') && t.columns.length > 0));
-  assert.equal(r.table_defs.reduce((s, t) => s + t.columns.length, 0), 162);
+  assert.equal(r.table_defs.reduce((s, t) => s + t.columns.length, 0), 164);
 });
 
 test('WF-00 plan new rows: existing keys are skipped', async () => {

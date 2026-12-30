@@ -946,6 +946,14 @@
               "type": "date"
             },
             {
+              "name": "approval_notes",
+              "type": "string"
+            },
+            {
+              "name": "approval_fingerprint",
+              "type": "string"
+            },
+            {
               "name": "method",
               "type": "string"
             },

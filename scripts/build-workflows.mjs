@@ -10,8 +10,9 @@ import wf01 from './workflows/wf-01-campaign-initialization.mjs';
 import wf02 from './workflows/wf-02-ai-marketing-strategist.mjs';
 import wf03 from './workflows/wf-03-ai-content-generator.mjs';
 import wf04 from './workflows/wf-04-creative-generator.mjs';
+import wf05 from './workflows/wf-05-content-approval-publishing.mjs';
 import wf99 from './workflows/wf-99-error-handler.mjs';
-import { testMockServer, testRunner, testWf00, testWf01, testWf02, testWf03, testWf03Mocked, testWf04Build, testWf04Sync, testWf99, testWf99Child } from './workflows/test-harnesses.mjs';
+import { testMockServer, testRunner, testWf00, testWf01, testWf02, testWf03, testWf03Mocked, testWf04Build, testWf04Sync, testWf05Build, testWf05Review, testWf99, testWf99Child } from './workflows/test-harnesses.mjs';
 
 export const OUTPUTS = [
   { file: 'workflows/WF-00-data-access.json', wf: wf00 },
@@ -19,6 +20,7 @@ export const OUTPUTS = [
   { file: 'workflows/WF-02-ai-marketing-strategist.json', wf: wf02 },
   { file: 'workflows/WF-03-ai-content-generator.json', wf: wf03 },
   { file: 'workflows/WF-04-creative-generator.json', wf: wf04 },
+  { file: 'workflows/WF-05-content-approval-publishing.json', wf: wf05 },
   { file: 'workflows/WF-99-error-handler.json', wf: wf99 },
   { file: 'tests/workflows/TEST-WF-00-data-access-tests.json', wf: testWf00 },
   { file: 'tests/workflows/TEST-WF-99-failing-child.json', wf: testWf99Child },
@@ -28,6 +30,8 @@ export const OUTPUTS = [
   { file: 'tests/workflows/TEST-WF-03-ai-content-generator-tests.json', wf: testWf03 },
   { file: 'tests/workflows/TEST-WF-04-part-1-build.json', wf: testWf04Build },
   { file: 'tests/workflows/TEST-WF-04-part-2-rendered.json', wf: testWf04Sync },
+  { file: 'tests/workflows/TEST-WF-05-part-1-not-rendered.json', wf: testWf05Build },
+  { file: 'tests/workflows/TEST-WF-05-part-2-rendered.json', wf: testWf05Review },
   { file: 'tests/workflows/TEST-WF-03-with-mock-gemini.json', wf: testWf03Mocked },
   { file: 'tests/workflows/TEST-mock-gemini-server.json', wf: testMockServer },
   { file: 'tests/workflows/TEST-live-test-runner.json', wf: testRunner },

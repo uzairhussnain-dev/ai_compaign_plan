@@ -9,7 +9,8 @@ Specification for the ten n8n workflows.
 | WF-02 AI Marketing Strategist | **Built (Phase 3)**: `workflows/WF-02-ai-marketing-strategist.json` (ID `Wf02Strategist01`), imported inactive |
 | WF-03 AI Content Generator | **Built (Phase 3)**: `workflows/WF-03-ai-content-generator.json` (ID `Wf03ContentGen01`), imported inactive |
 | WF-04 Creative Generator | **Built (Phase 3)**: `workflows/WF-04-creative-generator.json` (ID `Wf04CreativeGen1`), imported inactive |
-| WF-05 … WF-08 | Designed, not yet built |
+| WF-05 Content Approval and Publishing | **Built (Phase 3)**: `workflows/WF-05-content-approval-publishing.json` (ID `Wf05ApprovePost1`), imported inactive |
+| WF-06 … WF-08 | Designed, not yet built |
 
 The JSON is generated: Code-node JavaScript lives in `workflows/src/`, node layout in `scripts/workflows/*.mjs`, and `npm run build:workflows` writes the JSON (`--check` fails if it drifts). Do not hand-edit the JSON; edit the sources and rebuild.
 
@@ -155,13 +156,19 @@ These are copied into the Code nodes that need them (Code nodes cannot import pr
 
 ## 8. WF-05 | Content Approval and Publishing
 
+**File:** `workflows/WF-05-content-approval-publishing.json` · **ID:** `Wf05ApprovePost1` · **Sources:** `workflows/src/wf-05/`, `scripts/workflows/wf-05-content-approval-publishing.mjs` · **Host side:** `scripts/check-package.mjs`
+
 | | |
 |---|---|
-| Triggers | Manual (next item awaiting approval), Execute Workflow Trigger `{content_id}`, **Form Trigger "Content approval"** |
-| Steps | WF-00 `get` content + assets → `Check Publish Key` (refuses if already `scheduled_manually` or `published`) → WF-00 `upsert publishing_logs` (`pending`) → `Build Preview` (caption, hashtags, alt text, PNG file names, suggested time) → **Wait (On form submitted)**: approval form with *Approve / Request changes / Reject*, reviewer initials, optional notes → **Switch on decision** → `approved`: WF-00 `update publishing_logs` (`approved`, approved_by, approved_at) → **IF publishing.mode = instagram_graph_api and API enabled** → *(disabled by default; see INTEGRATIONS)* / else `Prepare Manual Publishing Package` (writes `generated/<campaign>/publish/<content_id>.md` with the caption, hashtags, alt text, file list and time) → `prepared` → second form: "I have scheduled/published this in Meta Business Suite" + optional permalink → `scheduled_manually` / `published` |
-| Never | Publishes without an `approved` record; publishes a key twice; publishes when `require_approval` is false (the schema forbids it anyway). |
-| Output | `{ ok, content_id, approval_status, publish_status, package_path }` |
-| Test | Approve via the form → package file written, status `prepared`; a second attempt → refused as a duplicate. Reject → no package. |
+| Triggers | **Manual Trigger** → `Manual Run Input` (edit its JSON, then run; prefix `mkt_`) and **Execute Workflow Trigger** `{ campaign_id?, table_prefix?, action?, post_ids?, approval_notes?, test_override? }`. Error workflow `Wf99ErrorHandler`. |
+| Actions | `list_pending` (default, read-only) · `approve` · `reject` · `prepare_package` · `mark_published`. `approve`, `reject` and `mark_published` must name their posts; there is no "approve all". Posts are named by slot (`D1-02`), calendar ID or content ID. A request is all or nothing. |
+| Post states | `not_ready` (text failed the checks, or images are missing, not rendered or different on disk) · `pending` · `approved` · `prepared` (in the package) · `changed_after_approval` · `rejected` · `published` |
+| What an approval covers | The exact text and images: `approval_fingerprint` is a SHA-256 of both. If either changes later, the post leaves the package and must be approved again. Every PNG on disk is hashed (Crypto node) and compared with `creative_assets.png_sha256`. |
+| Package | `assets/generated/<campaign_id>.publishing-package.json` (tests: `_test-…`): for each approved, unpublished post the planned PKT time, caption, hashtags, CTA, alt text, Reel script and exact PNG paths with size and SHA-256. It is rewritten when a packaged post is rejected or published. |
+| Never | Calls Meta, publishes, packages an unapproved post, or repeats a published one. It refuses to run if `settings.publishing` allows anything but manual publishing, and to package while the brand name is a placeholder (`test_override.allow_placeholder_brand` lifts that on `test_` tables only). |
+| Stored | One `publishing_logs` row per decided post (`publish_key` = `content_id\|placement`). `published_at` is set only by your `mark_published`. `approved_by`, `permalink` and `ig_media_id` stay `null` for now. Content becomes `approved` / `rejected`; the slot `approved`, `creative_ready` (after a rejection) or `published`. |
+| Changed from the first design | No approval form (a form needs a published workflow) and one JSON package per campaign instead of one text file per post. |
+| Tests | Offline: `tests/wf05.test.mjs`. Live: two `TEST \| WF-05 …` parts with the real host renderer between them; the package is then checked against the files on disk. |
 
 ## 9. WF-06 | Ad Performance Monitoring
 

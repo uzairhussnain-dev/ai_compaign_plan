@@ -91,10 +91,10 @@ Notes:
 ## 3. Meta Business Suite (manual publishing, default)
 
 1. Create the Instagram account (Professional → Business), and link it to a Facebook Page in Meta Business Suite.
-2. For each approved item, WF-05 writes a **publishing package** to `assets/generated/<campaign_id>/publish/<content_id>.md`
-   (caption, hashtags, alt text, PNG file list and suggested PKT time), with the PNGs in `assets/generated/<campaign_id>/png/`.
-3. In Meta Business Suite → **Create post / Create reel / Create story** → upload the PNGs → paste the caption → set the alt text → **Schedule**.
-4. Confirm in the WF-05 form ("Scheduled in Meta Business Suite"), adding the permalink once it is live. Only then is `published_at` recorded.
+2. WF-05 writes one **publishing package** with every approved post: `assets/generated/<campaign_id>.publishing-package.json`
+   (caption, hashtags, alt text, planned PKT time and PNG paths). The PNGs are in `assets/generated/<campaign_id>/png/`.
+3. In Meta Business Suite → **Create post / Create reel / Create story** → upload the PNGs in the listed order → paste the caption → set the alt text → **Schedule**.
+4. Once a post is live, run WF-05 with `mark_published` and its post ID. Only then is `published_at` recorded.
 
 ## 4. Meta Ads Manager (manual, you control all spending)
 

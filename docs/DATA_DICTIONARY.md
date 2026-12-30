@@ -334,8 +334,10 @@ Approval and publishing record (WF-05). publish_key is unique so the same conten
 | `placement` | string | yes |  | one of: `feed`, `story`, `reel` | `feed` |
 | `asset_ids` | string | yes |  | JSON array of creative_assets.asset_id; (JSON string) | `["AST-…-feed-01"]` |
 | `approval_status` | string | yes |  | one of: `pending`, `approved`, `rejected`, `changes_requested` | `pending` |
-| `approved_by` | string |  |  | name/initials typed in the approval form |  |
+| `approved_by` | string |  |  | null; WF-05 has no reviewer input yet |  |
 | `approved_at` | date |  |  |  |  |
+| `approval_notes` | string |  |  | your note on the last approval or rejection, max 500 characters | `Good, post as planned` |
+| `approval_fingerprint` | string |  |  | SHA-256 of the approved text and images; if either changes, the post must be approved again | `7be1…` |
 | `method` | string | yes |  | one of: `manual_meta_business_suite`, `instagram_graph_api` | `manual_meta_business_suite` |
 | `publish_status` | string | yes |  | one of: `not_started`, `prepared`, `scheduled_manually`, `published`, `failed` | `not_started` |
 | `scheduled_for` | date |  |  |  | `2026-12-15T19:00:00+05:00` |
@@ -357,6 +359,8 @@ Approval and publishing record (WF-05). publish_key is unique so the same conten
   "approval_status": "pending",
   "approved_by": "",
   "approved_at": "",
+  "approval_notes": "Good, post as planned",
+  "approval_fingerprint": "7be1…",
   "method": "manual_meta_business_suite",
   "publish_status": "not_started",
   "scheduled_for": "2026-12-15T19:00:00+05:00",

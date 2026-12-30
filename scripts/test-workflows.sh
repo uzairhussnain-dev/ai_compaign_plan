@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Live workflow tests inside the n8n server.
-#   bash scripts/test-workflows.sh            # all suites: WF-00, WF-99, WF-01, WF-02, WF-03, WF-04
-#   bash scripts/test-workflows.sh wf00|wf99|wf01|wf02|wf03|wf04  # one or more suites
+#   bash scripts/test-workflows.sh            # all suites: WF-00, WF-99, WF-01, WF-02, WF-03, WF-04, WF-05
+#   bash scripts/test-workflows.sh wf00|wf99|wf01|wf02|wf03|wf04|wf05  # one or more suites
 #
 # Why it works this way (n8n 3.5.6):
 #   - `n8n execute` (CLI) cannot load the Data Table module, so tests must run in the server.
@@ -17,9 +17,25 @@ CONTAINER="${N8N_CONTAINER:-insta-campaign-n8n}"
 RUNNER_PATH=$(node -e 'const w=require("./tests/workflows/TEST-live-test-runner.json");console.log(w.nodes.find(n=>n.type==="n8n-nodes-base.webhook").parameters.path)')
 URL="http://127.0.0.1:5678/webhook/$RUNNER_PATH"
 # Publish order matters: n8n refuses to publish a workflow whose sub-workflows are unpublished.
-ORDER=(Wf00DataAccess01 Wf99ErrorHandler Di9njXxf9J5ODYGa Wf02Strategist01 Wf03ContentGen01 Wf04CreativeGen1 WfT99FailChild01 WfT00DataTests01 WfT99ErrorTest01 WfT01CampaignTst WfT02StrategyTst WfT03MockServer1 WfT03GeminiMock1 WfT03ContentTst1 WfT04BuildAssets WfT04SyncRenders WfTLiveRunner001)
+# The two workflows on one line do not depend on each other, so they are published together
+# (never more than two n8n processes, to stay well inside the container's memory limit).
+ROUNDS=(
+  "Wf00DataAccess01"
+  "Wf99ErrorHandler"
+  "Di9njXxf9J5ODYGa Wf02Strategist01"
+  "Wf03ContentGen01 Wf04CreativeGen1"
+  "Wf05ApprovePost1 WfT99FailChild01"
+  "WfT00DataTests01 WfT99ErrorTest01"
+  "WfT01CampaignTst WfT02StrategyTst"
+  "WfT03MockServer1 WfT03GeminiMock1"
+  "WfT03ContentTst1 WfT04BuildAssets"
+  "WfT04SyncRenders WfT05BuildReview"
+  "WfT05ReviewPosts"
+  "WfTLiveRunner001"
+)
+read -r -a ORDER <<<"${ROUNDS[*]}"
 suites=("$@")
-[ ${#suites[@]} -eq 0 ] && suites=(wf00 wf99 wf01 wf02 wf03 wf04)
+[ ${#suites[@]} -eq 0 ] && suites=(wf00 wf99 wf01 wf02 wf03 wf04 wf05)
 
 n8n_cli() { docker exec "$CONTAINER" n8n "$@" 2>&1 | grep -v -E 'license SDK|^\s*$' || true; }
 # Reads the database (read-only, 0.05 s) instead of starting an n8n process (6 s).
@@ -49,13 +65,20 @@ restore() {
 }
 trap restore EXIT
 
-for id in "${ORDER[@]}"; do
-  if ! grep -qx "$id" <<<"$before"; then
-    out=$(n8n_cli publish:workflow --id="$id")
-    # n8n prints "Publishing workflow" before it validates, so check the result itself.
-    if ! published | grep -qx "$id"; then echo "could not publish $id:" >&2; echo "$out" >&2; exit 1; fi
-    we_published+=("$id")
-  fi
+for round in "${ROUNDS[@]}"; do
+  todo=()
+  for id in $round; do grep -qx "$id" <<<"$before" || todo+=("$id"); done
+  # Recorded first, so an interrupted publish is undone as well.
+  we_published+=("${todo[@]}")
+  for id in "${todo[@]}"; do n8n_cli publish:workflow --id="$id" > /dev/null & done
+  wait
+  for id in "${todo[@]}"; do
+    if ! published | grep -qx "$id"; then
+      # Once more on its own; this also shows n8n's reason.
+      out=$(n8n_cli publish:workflow --id="$id")
+      if ! published | grep -qx "$id"; then echo "could not publish $id:" >&2; echo "$out" >&2; exit 1; fi
+    fi
+  done
 done
 echo "published for the test run: ${we_published[*]:-none}"
 
@@ -84,28 +107,30 @@ run_suite() {
     });'
 }
 
-# WF-04 needs the host: build the render job in n8n, render it here, let n8n read the result.
-run_wf04() {
-  local ok=0
-  clean_wf04
-  run_suite wf04-build || ok=1
+# WF-04 and WF-05 need the host: build the render job in n8n, render it here, then continue in n8n.
+run_with_render() {
+  local wf=$1 ok=0 dir job
+  clean_test_files
+  run_suite "$wf-build" || ok=1
   echo "== host renderer (test files only)"
-  local dir
   for job in assets/generated/_test-*.render-job.json; do
     [ -e "$job" ] || { echo "WF-04 wrote no render job" >&2; ok=1; break; }
     dir=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).dir' "$job")
     node scripts/render.mjs --dir "$dir" | tail -n 2 || ok=1
     node scripts/check-render.mjs "$dir" || ok=1
   done
-  run_suite wf04-rendered || ok=1
-  clean_wf04
+  run_suite "$wf-rendered" || ok=1
+  if [ "$wf" = wf05 ]; then
+    node scripts/check-package.mjs assets/generated/_test-*.publishing-package.json --expect D1-02,D2-02 || ok=1
+  fi
+  clean_test_files
   return $ok
 }
-# Only files made by the tests: _test-*.render-job.json and _test/.
-clean_wf04() { rm -rf assets/generated/_test assets/generated/_test-*.render-job.json; }
+# Only files made by the tests: _test-*.json and _test/.
+clean_test_files() { rm -rf assets/generated/_test assets/generated/_test-*.render-job.json assets/generated/_test-*.publishing-package.json; }
 
 status=0
 for s in "${suites[@]}"; do
-  if [ "$s" = wf04 ]; then run_wf04 || status=1; else run_suite "$s" || status=1; fi
+  if [ "$s" = wf04 ] || [ "$s" = wf05 ]; then run_with_render "$s" || status=1; else run_suite "$s" || status=1; fi
 done
 exit $status

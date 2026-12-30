@@ -1,0 +1,1209 @@
+{
+  "id": "WfT05ReviewPosts",
+  "name": "TEST | WF-05 Content Approval, Part 2 (Rendered)",
+  "description": "After rendering: runs every WF-05 action and every blocked case in order, checks publishing logs, statuses and error log, and drops the test tables. The package file is checked on the host.",
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a2e54f65-d7e6-4958-a0c3-c66263ceefbb",
+      "name": "Start Tests",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "ab11ac0e-3efb-476f-a3f6-968d923a3a4c",
+      "name": "Receive Runner Call",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "campaigns",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: 'test_', limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "6cf4dffb-953b-449b-adec-38608fcbd3be",
+      "name": "Find Test Campaign",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        240,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// TEST | WF-05, part 2: the campaign part 1 left behind.\nconst rows = $input.first().json.rows || [];\nif (rows.length !== 1) throw new Error(`expected the one test campaign from part 1, found ${rows.length}`);\nreturn [{ json: { campaign_id: rows[0].campaign_id } }];\n"
+      },
+      "id": "ded66784-82c6-492a-a151-a190b1a315e7",
+      "name": "Use Test Campaign",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf04CreativeGen1",
+          "cachedResultName": "WF-04 | Creative Generator",
+          "cachedResultUrl": "/workflow/Wf04CreativeGen1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "campaign_id": "={{ $json.campaign_id }}",
+            "table_prefix": "test_"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "campaign_id",
+              "displayName": "campaign_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table_prefix",
+              "displayName": "table_prefix",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "3b5596c0-1091-498f-aee2-90c3ab5eb8c8",
+      "name": "Record Renders",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// TEST | WF-05, part 2: every action and every block, in order.\nconst synced = $input.first().json;\nif (synced.error || !synced.counts || synced.counts.rendered !== 18) throw new Error(`test setup failed: the renders were not recorded: ${JSON.stringify(synced).slice(0, 300)}`);\nconst base = { campaign_id: synced.campaign_id, table_prefix: 'test_', test_override: { allow_placeholder_brand: true } };\nreturn [\n  { name: 'list_pending shows 10 posts waiting for review', action: 'list_pending', checks: { status: 'listed', 'counts.states.pending': 10, 'posts.length': 10 } },\n  { name: 'an unapproved post cannot be packaged', action: 'prepare_package', post_ids: ['D1-01'], expect_error: 'D1-01 is not approved (pending)' },\n  { name: 'packaging before any approval is blocked', action: 'prepare_package', expect_error: 'no approved posts to package' },\n  { name: 'approve three named posts', action: 'approve', post_ids: ['D1-01', 'D1-02', 'D2-02'], approval_notes: 'Checked text and images', checks: { status: 'approved', 'counts.changed': 3, 'counts.states.approved': 3, 'counts.states.pending': 7 } },\n  { name: 'approving them again changes nothing', action: 'approve', post_ids: ['D1-01', 'D1-02', 'D2-02'], checks: { status: 'no_change', 'counts.changed': 0, 'counts.unchanged': 3 } },\n  { name: 'reject one post', action: 'reject', post_ids: ['D3-01'], approval_notes: 'Rewrite the question', checks: { status: 'rejected', 'counts.changed': 1, 'counts.states.rejected': 1 } },\n  { name: 'a mixed request is all or nothing', action: 'prepare_package', post_ids: ['D1-01', 'D3-01'], expect_error: 'D3-01 is not approved (rejected)' },\n  { name: 'a placeholder brand name blocks packaging', action: 'prepare_package', test_override: null, expect_error: 'the brand name is still a placeholder' },\n  { name: 'package the three approved posts', action: 'prepare_package', checks: { status: 'package_prepared', 'counts.changed': 3, 'counts.in_package': 3, 'counts.states.prepared': 3 } },\n  { name: 'packaging again adds nothing', action: 'prepare_package', checks: { status: 'no_change', 'counts.changed': 0, 'counts.in_package': 3 } },\n  { name: 'only a packaged post can be marked as published', action: 'mark_published', post_ids: ['D4-02'], expect_error: 'D4-02 is not in the approved publishing package' },\n  { name: 'mark one post as published', action: 'mark_published', post_ids: ['D1-01'], checks: { status: 'marked_published', 'counts.changed': 1, 'counts.in_package': 2, 'counts.states.published': 1 } },\n  { name: 'packaging a published post again is blocked', action: 'prepare_package', post_ids: ['D1-01'], expect_error: 'publishing it again is blocked' },\n  { name: 'marking it as published twice is blocked', action: 'mark_published', post_ids: ['D1-01'], expect_error: 'is already marked as published' },\n  { name: 'approve without naming posts is rejected', action: 'approve', expect_error: 'approve needs post_ids' },\n  { name: 'unknown post is rejected', action: 'approve', post_ids: ['D9-09'], expect_error: 'post \"D9-09\" does not exist' },\n  { name: 'missing campaign is rejected', campaign_id: 'CMP-20991215-deadbeef', expect_error: 'was not found in test_campaigns' },\n  { name: 'unsupported action is rejected', action: 'publish_now', expect_error: 'action \"publish_now\" is not supported' },\n].map((c) => ({ json: { ...base, ...c } }));\n"
+      },
+      "id": "d22ff0bd-759b-4b90-a284-9aacbf222d00",
+      "name": "Build Test Cases",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf05ApprovePost1",
+          "cachedResultName": "WF-05 | Content Approval and Publishing",
+          "cachedResultUrl": "/workflow/Wf05ApprovePost1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "campaign_id": "={{ $json.campaign_id ?? null }}",
+            "table_prefix": "={{ $json.table_prefix ?? null }}",
+            "action": "={{ $json.action ?? null }}",
+            "post_ids": "={{ $json.post_ids ?? null }}",
+            "approval_notes": "={{ $json.approval_notes ?? null }}",
+            "test_override": "={{ $json.test_override ?? null }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "campaign_id",
+              "displayName": "campaign_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table_prefix",
+              "displayName": "table_prefix",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "post_ids",
+              "displayName": "post_ids",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approval_notes",
+              "displayName": "approval_notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "test_override",
+              "displayName": "test_override",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "d7fe8606-044a-4741-a8c6-cd0bc916246f",
+      "name": "Run WF-05",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1200,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "update",
+            "table": "creative_assets",
+            "payload": "={{ { render_status: 'ready_to_render', png_path: null, png_sha256: null } }}",
+            "filter": "={{ { asset_id: 'AST-CNT-CAL-' + $('Use Test Campaign').first().json.campaign_id + '-D2-02-v1-reel-01' } }}",
+            "options": "={{ { table_prefix: 'test_' } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "deb2c466-dfbc-44d4-a775-8f2c6bee1a55",
+      "name": "Unrender One Approved Image",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1440,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// TEST | WF-05, part 2: D2-02 was approved and packaged, then its image went back to ready_to_render.\nif ($input.first().json.count !== 1) throw new Error('the test image was not found');\nreturn [{ json: { campaign_id: $('Use Test Campaign').first().json.campaign_id, table_prefix: 'test_', test_override: { allow_placeholder_brand: true }, action: 'prepare_package', post_ids: ['D2-02'] } }];\n"
+      },
+      "id": "2c9ed21a-5820-478d-ae5b-b96766932e8c",
+      "name": "Repeat Packaging",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf05ApprovePost1",
+          "cachedResultName": "WF-05 | Content Approval and Publishing",
+          "cachedResultUrl": "/workflow/Wf05ApprovePost1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "campaign_id": "={{ $json.campaign_id ?? null }}",
+            "table_prefix": "={{ $json.table_prefix ?? null }}",
+            "action": "={{ $json.action ?? null }}",
+            "post_ids": "={{ $json.post_ids ?? null }}",
+            "approval_notes": "={{ $json.approval_notes ?? null }}",
+            "test_override": "={{ $json.test_override ?? null }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "campaign_id",
+              "displayName": "campaign_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table_prefix",
+              "displayName": "table_prefix",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "post_ids",
+              "displayName": "post_ids",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approval_notes",
+              "displayName": "approval_notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "test_override",
+              "displayName": "test_override",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "02c7db2e-335c-4832-af95-b7613e54a50b",
+      "name": "Run WF-05 With Unrendered Image",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1920,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "publishing_logs",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: 'test_', limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "51678b76-e005-4bf9-a5fd-a8f3ed7e878f",
+      "name": "Read Publishing Logs",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2160,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "generated_content",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: 'test_', limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "7272836c-da74-4307-a79d-c2f4ef027fc2",
+      "name": "Read Content",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2400,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "content_calendar",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: 'test_', limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "217c51e8-e451-460b-a4d9-a9b9ac7b7d7e",
+      "name": "Read Calendar",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2640,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "execution_log",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: 'test_', limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "b5f177a3-ffe0-458b-aa89-4a4e7c7c6f82",
+      "name": "Read Execution Log",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2880,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "error_log",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: 'test_', limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "4d1ee5d5-f804-4f61-ac10-2df47f532af9",
+      "name": "Read Error Log",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        3120,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// TEST | WF-05, part 2: responses, publishing logs, statuses, execution and error log.\nconst cases = $('Build Test Cases').all().map((i) => i.json);\nconst results = $('Run WF-05').all().map((i) => i.json);\nconst id = $('Use Test Campaign').first().json.campaign_id;\nconst rows = (n) => $(n).first().json.rows || [];\nconst get = (o, p) => p.split('.').reduce((x, k) => (x === null || x === undefined ? undefined : x[k]), o);\nconst report = [];\nconst add = (name, problems) => report.push({ case: report.length + 1, name, pass: problems.length === 0, problems });\ncases.forEach((c, i) => {\n  const r = results[i] || {};\n  if (c.expect_error) add(c.name, String(r.error || '').includes(c.expect_error) ? [] : [`expected \"${c.expect_error}\", got ${JSON.stringify(r).slice(0, 200)}`]);\n  else add(c.name, r.error ? [String(r.error)] : Object.entries(c.checks).filter(([k, v]) => get(r, k) !== v).map(([k, v]) => `${k} should be ${JSON.stringify(v)} (got ${JSON.stringify(get(r, k))})`));\n});\nconst late = String($('Run WF-05 With Unrendered Image').first().json.error || '');\nadd('an approved post whose image is no longer rendered is blocked', late.includes('D2-02 cannot be packaged (1 of 1 images are not rendered') ? [] : [late || 'no error']);\n\nconst logs = rows('Read Publishing Logs');\nconst p = [];\nconst WANT = { 'D1-01': ['approved', 'published', 'story'], 'D1-02': ['approved', 'prepared', 'feed'], 'D2-02': ['approved', 'prepared', 'reel'], 'D3-01': ['rejected', 'not_started', 'story'] };\nif (logs.length !== 4) p.push(`${logs.length} rows (expected 4, one per decided post)`);\nfor (const [post, [approval, publish, placement]] of Object.entries(WANT)) {\n  const r = logs.find((x) => x.publish_key === `CNT-CAL-${id}-${post}-v1|${placement}`);\n  if (!r) { p.push(`${post}: no row`); continue; }\n  if (r.approval_status !== approval || r.publish_status !== publish) p.push(`${post}: ${r.approval_status}/${r.publish_status}`);\n  if (r.method !== 'manual_meta_business_suite') p.push(`${post}: method ${r.method}`);\n  if ((r.published_at !== null) !== (publish === 'published')) p.push(`${post}: published_at ${r.published_at}`);\n  if ((r.approved_at !== null) !== (approval === 'approved')) p.push(`${post}: approved_at ${r.approved_at}`);\n  if (approval === 'approved' && (!/^[0-9a-f]{64}$/.test(r.approval_fingerprint || '') || !/T\\d\\d:\\d\\d:00\\.000\\+05:00$/.test(r.scheduled_for || ''))) p.push(`${post}: fingerprint or scheduled_for ${r.scheduled_for}`);\n  if (r.approval_notes !== (approval === 'approved' ? 'Checked text and images' : 'Rewrite the question')) p.push(`${post}: notes ${r.approval_notes}`);\n  for (const f of ['approved_by', 'ig_media_id', 'permalink', 'error_message']) if (r[f] !== null) p.push(`${post}: ${f} should be null`);\n}\nadd('publishing_logs: one row per decision, missing fields null', p);\nconst contentOf = (post) => (rows('Read Content').find((r) => r.calendar_id === `CAL-${id}-${post}`) || {}).status;\nconst slotOf = (post) => (rows('Read Calendar').find((r) => r.calendar_id === `CAL-${id}-${post}`) || {}).status;\nconst seen = ['D1-01', 'D1-02', 'D3-01', 'D4-02'].map((x) => `${x}:${contentOf(x)}/${slotOf(x)}`).join(' ');\nconst wantSeen = 'D1-01:approved/published D1-02:approved/approved D3-01:rejected/creative_ready D4-02:validated/creative_ready';\nadd('content and calendar statuses follow the decisions', seen === wantSeen ? [] : [seen]);\n\nconst events = {};\nfor (const r of rows('Read Execution Log').filter((x) => x.workflow === 'WF-05 | Content Approval and Publishing')) events[r.event] = (events[r.event] || 0) + 1;\nconst want = { review_approve: 2, review_list_pending: 2, review_mark_published: 1, review_prepare_package: 2, review_reject: 1 };\nconst got = JSON.stringify(Object.fromEntries(Object.entries(events).sort()));\nadd('execution log: one record per successful run', got === JSON.stringify(want) ? [] : [got]);\nconst errs = rows('Read Error Log').filter((r) => r.workflow === 'WF-05 | Content Approval and Publishing').map((r) => r.error_message);\nconst wanted = [...cases.filter((c) => c.expect_error).map((c) => c.expect_error), 'D2-02 cannot be packaged', '5 of 5 images are not rendered'];\nadd('every blocked run logged by WF-99', [...(errs.length === cases.filter((c) => c.expect_error).length + 4 ? [] : [`${errs.length} rows`]), ...wanted.filter((w) => !errs.some((e) => e.includes(w)))]);\nconst failed = report.filter((r) => !r.pass).length;\nreturn [{ json: { suite: 'WF-05 part 2', total: report.length, passed: report.length - failed, failed, report } }];\n"
+      },
+      "id": "8c8bcfe8-c93c-4f0e-ade2-423588db9c7f",
+      "name": "Check Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "drop_test_tables",
+            "table": "={{ null }}",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: 'test_' } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "22d10498-1d27-49f8-a051-db34c783dd2d",
+      "name": "Drop Test Tables",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        3600,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// TEST | WF-05: report after cleanup; fail the run if anything failed.\nconst summary = $('Check Results').first().json;\nconst cleanup = $input.first().json;\nconst report = [...summary.report];\nconst cleanOk = !cleanup.error && cleanup.ok === true;\nreport.push({ case: report.length + 1, name: 'test tables dropped afterwards', pass: cleanOk, problems: cleanOk ? [] : [`cleanup failed: ${cleanup.error || 'not ok'}`] });\nconst failed = report.filter((r) => !r.pass);\nif (failed.length) throw new Error(`WF-05 tests failed: ${JSON.stringify({ failed: failed.map((f) => ({ case: f.case, name: f.name, problems: f.problems })) })}`);\nreturn [{ json: { ...summary, total: report.length, passed: report.length, failed: 0, report } }];\n"
+      },
+      "id": "36d7cd6a-5f25-469e-aef4-4399c35d8329",
+      "name": "Report Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3840,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Receive Runner Call": {
+      "main": [
+        [
+          {
+            "node": "Find Test Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Tests": {
+      "main": [
+        [
+          {
+            "node": "Find Test Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Test Campaign": {
+      "main": [
+        [
+          {
+            "node": "Use Test Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Test Campaign": {
+      "main": [
+        [
+          {
+            "node": "Record Renders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Renders": {
+      "main": [
+        [
+          {
+            "node": "Build Test Cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Test Cases": {
+      "main": [
+        [
+          {
+            "node": "Run WF-05",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run WF-05": {
+      "main": [
+        [
+          {
+            "node": "Unrender One Approved Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unrender One Approved Image": {
+      "main": [
+        [
+          {
+            "node": "Repeat Packaging",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Repeat Packaging": {
+      "main": [
+        [
+          {
+            "node": "Run WF-05 With Unrendered Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run WF-05 With Unrendered Image": {
+      "main": [
+        [
+          {
+            "node": "Read Publishing Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Publishing Logs": {
+      "main": [
+        [
+          {
+            "node": "Read Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Content": {
+      "main": [
+        [
+          {
+            "node": "Read Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Calendar": {
+      "main": [
+        [
+          {
+            "node": "Read Execution Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Execution Log": {
+      "main": [
+        [
+          {
+            "node": "Read Error Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Error Log": {
+      "main": [
+        [
+          {
+            "node": "Check Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Results": {
+      "main": [
+        [
+          {
+            "node": "Drop Test Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drop Test Tables": {
+      "main": [
+        [
+          {
+            "node": "Report Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": false,
+    "callerPolicy": "workflowsFromSameOwner",
+    "timezone": "Asia/Karachi"
+  },
+  "staticData": null,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "generatedBy": "scripts/build-workflows.mjs"
+  },
+  "tags": []
+}

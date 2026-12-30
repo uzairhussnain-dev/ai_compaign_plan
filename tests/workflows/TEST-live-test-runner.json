@@ -1,7 +1,7 @@
 {
   "id": "WfTLiveRunner001",
   "name": "TEST | Live Test Runner",
-  "description": "Starts the TEST harnesses inside the n8n server. POST {\"suite\":\"ping\"|\"wf00\"|\"wf99\"|\"wf01\"|\"wf02\"|\"wf03\"|\"wf04-build\"|\"wf04-rendered\"}. Localhost only; published only during npm run test:workflows.",
+  "description": "Starts the TEST harnesses inside the n8n server. POST {\"suite\":\"ping\"|\"wf00\"|\"wf99\"|\"wf01\"|\"wf02\"|\"wf03\"|\"wf04-build\"|\"wf04-rendered\"|\"wf05-build\"|\"wf05-rendered\"}. Localhost only; published only during npm run test:workflows.",
   "active": false,
   "isArchived": false,
   "nodes": [
@@ -222,6 +222,54 @@
               },
               "renameOutput": true,
               "outputKey": "wf04-rendered"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-wf05-build",
+                    "leftValue": "={{ $json.body.suite }}",
+                    "rightValue": "wf05-build",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "wf05-build"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-wf05-rendered",
+                    "leftValue": "={{ $json.body.suite }}",
+                    "rightValue": "wf05-rendered",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "wf05-rendered"
             }
           ]
         },
@@ -429,6 +477,56 @@
         1200
       ],
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WfT05BuildReview",
+          "cachedResultName": "TEST | WF-05 Content Approval, Part 1 (Not Rendered)",
+          "cachedResultUrl": "/workflow/WfT05BuildReview"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "9eaaf45f-43a9-43fa-ab1a-45c546a16c0c",
+      "name": "Run WF-05 Suite, Part 1",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        1400
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WfT05ReviewPosts",
+          "cachedResultName": "TEST | WF-05 Content Approval, Part 2 (Rendered)",
+          "cachedResultUrl": "/workflow/WfT05ReviewPosts"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "2678b128-e682-4583-ad2f-16a22a479b81",
+      "name": "Run WF-05 Suite, Part 2",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        1600
+      ],
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -497,6 +595,20 @@
         [
           {
             "node": "Run WF-04 Suite, Part 2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run WF-05 Suite, Part 1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run WF-05 Suite, Part 2",
             "type": "main",
             "index": 0
           }

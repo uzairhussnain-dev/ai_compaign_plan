@@ -25,15 +25,23 @@ How to run the campaign with this system. Steps marked **(Phase 3)** become avai
 Review anything marked `needs_review` before approval. **Template-fallback content** (`source = template_fallback`) is a
 starting draft. Edit it freely.
 
-## 2. Approve and publish (Phase 3)
+## 2. Approve and publish
 
-1. Run **WF-05** for an item. It shows a preview and waits for the approval form.
-2. Choose **Approve**, **Request changes** or **Reject**, and enter your initials.
-3. On approval, a publishing package is written to `assets/generated/<campaign>/publish/<content_id>.md`.
-4. Schedule the post in **Meta Business Suite** with that caption, hashtags, alt text and the PNGs.
-5. Confirm in the second form. That record is the only basis for "published".
+Open **WF-05** in the n8n editor. Your decisions go into the node **Manual Run Input**; edit its JSON, then click *Execute workflow*. WF-05 does not need to be published.
 
-Nothing is ever published automatically, and the same content can't be published twice to the same placement.
+| Step | Manual Run Input |
+|---|---|
+| 1. See every post, its text and its images | `{ "action": "list_pending" }` |
+| 2. Approve the posts you checked | `{ "action": "approve", "post_ids": ["D1-01", "D1-02"], "approval_notes": "Checked" }` |
+| Or reject one | `{ "action": "reject", "post_ids": ["D3-01"], "approval_notes": "Rewrite the question" }` |
+| 3. Build the publishing package | `{ "action": "prepare_package" }` |
+| 4. Record what you really posted | `{ "action": "mark_published", "post_ids": ["D1-01"] }` |
+
+Between steps 3 and 4 you create each post yourself in **Meta Business Suite**, using the text and image files listed in `assets/generated/<campaign_id>.publishing-package.json`. To check the package first: `node scripts/check-package.mjs <that file>`.
+
+Look at the PNGs in `assets/generated/<campaign_id>/png/` and read each caption before you approve. If the text or an image changes afterwards, WF-05 asks for a new approval. Reels need a video: make it from the script in the package and use the image as its cover.
+
+Nothing is ever published automatically, and a post marked as published can't be packaged again.
 
 ## 3. Launch ads (you, manually)
 
