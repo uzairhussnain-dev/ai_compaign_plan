@@ -71,7 +71,7 @@ Key/value store of brand settings, mirrored from config/brand.json so workflows 
 | Column | Type | Req. | Key | Validation / rule | Example |
 |---|---|---|---|---|---|
 | `setting_key` | string | yes | PK | dot.path, e.g. visual.colors.primary | `brand_name` |
-| `setting_value` | string | yes |  | string; JSON for objects/arrays | `BRAND_NAME_PLACEHOLDER` |
+| `setting_value` | string | yes |  | string; JSON for objects/arrays | `FlowPilot` |
 | `value_type` | string | yes |  | one of: `string`, `number`, `boolean`, `json` | `string` |
 | `source` | string | yes |  | one of: `config_file`, `workflow_generated`, `manual`; config_file = mirrored from config/brand.json (WF-01); workflow_generated = written by a workflow, e.g. strategy.<campaign_id>.* (WF-02); manual = edited by you | `config_file` |
 | `updated_at` | date | yes |  |  | `2026-12-12T11:30:00+05:00` |
@@ -81,7 +81,7 @@ Key/value store of brand settings, mirrored from config/brand.json so workflows 
 ```json
 {
   "setting_key": "brand_name",
-  "setting_value": "BRAND_NAME_PLACEHOLDER",
+  "setting_value": "FlowPilot",
   "value_type": "string",
   "source": "config_file",
   "updated_at": "2026-12-12T11:30:00+05:00"
@@ -98,7 +98,7 @@ One row per initialized campaign (WF-01). Duplicate initialization is blocked by
 |---|---|---|---|---|---|
 | `campaign_id` | string | yes | PK | CMP-<YYYYMMDD start>-<8 hex of sha256(name\|start\|platform\|country)> | `CMP-20261215-3fa91c07` |
 | `campaign_name` | string | yes |  | 3-120 chars | `Instagram Awareness Pilot - AI & Business Automation` |
-| `brand_name` | string | yes |  |  | `BRAND_NAME_PLACEHOLDER` |
+| `brand_name` | string | yes |  |  | `FlowPilot` |
 | `niche` | string | yes |  |  | `AI & Business Automation` |
 | `platform` | string | yes |  | one of: `instagram` | `instagram` |
 | `country` | string | yes |  | ISO 3166-1 alpha-2 | `PK` |
@@ -121,7 +121,7 @@ One row per initialized campaign (WF-01). Duplicate initialization is blocked by
 {
   "campaign_id": "CMP-20261215-3fa91c07",
   "campaign_name": "Instagram Awareness Pilot - AI & Business Automation",
-  "brand_name": "BRAND_NAME_PLACEHOLDER",
+  "brand_name": "FlowPilot",
   "niche": "AI & Business Automation",
   "platform": "instagram",
   "country": "PK",

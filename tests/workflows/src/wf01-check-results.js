@@ -58,7 +58,7 @@ const brows = brand.rows || [];
 if (brows.length !== get(first, 'counts.brand_settings_upserted')) p3.push(`stored ${brows.length} brand settings, WF-01 reported ${get(first, 'counts.brand_settings_upserted')}`);
 if (brows.length < 20) p3.push(`only ${brows.length} brand settings stored`);
 const nameRow = brows.find((r) => r.setting_key === 'brand_name');
-if (!nameRow || nameRow.setting_value !== 'BRAND_NAME_PLACEHOLDER') p3.push('brand_name setting missing or wrong');
+if (!nameRow || !row || nameRow.setting_value !== row.brand_name) p3.push('brand_name setting missing or wrong');
 const colorRow = brows.find((r) => r.setting_key === 'visual.colors.primary');
 if (!colorRow || !/^#[0-9A-Fa-f]{6}$/.test(colorRow.setting_value)) p3.push('visual.colors.primary missing or wrong');
 if (new Set(brows.map((r) => r.setting_key)).size !== brows.length) p3.push('duplicate setting_key rows (upsert not idempotent)');

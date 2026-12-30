@@ -64,7 +64,11 @@ test('10 posts become 18 creatives with exact sizes, templates and paths', async
   assert.deepEqual(sizes, { 'feed 1080x1350': 1, 'carousel_slide 1080x1350': 10, 'story 1080x1920': 5, 'reel_cover 1080x1920': 2 });
   assert.ok(p.rows.some((r) => r.asset_id === `AST-CNT-CAL-${campaign.campaign_id}-D4-02-v1-feed-01`));
   assert.equal(new Set(p.rows.map((r) => r.asset_id)).size, 18);
-  assert.ok(p.warnings.some((w) => w.includes('placeholder brand name')));
+  assert.deepEqual(p.warnings, []);
+  assert.ok(JSON.parse(p.job_json).assets.every((a) => a.html.includes(brand.brand_name)));
+  const docs = structuredClone(configDocs);
+  docs[0].data.brand_name = 'BRAND_NAME_PLACEHOLDER';
+  assert.ok((await plan({ docs })).warnings.some((w) => w.includes('placeholder brand name')));
   const job = checkJob(JSON.parse(p.job_json));
   assert.equal(job.assets.length, 18);
   for (const a of job.assets) assert.doesNotMatch(a.html, /<script|\{\{|undefined|>null</i);

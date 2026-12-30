@@ -64,7 +64,7 @@ test('schema checker agrees with ajv on the real configs and on broken copies', 
     const doc = m(structuredClone(files[1]));
     assert.equal(schemaErrors(schemas[1], doc, 'campaign.json').length === 0, ajv.validate(schemas[1], doc), JSON.stringify(doc).slice(0, 80));
   }
-  const brandFinal = { ...structuredClone(files[0]), status: 'finalized' };
+  const brandFinal = { ...structuredClone(files[0]), brand_name: 'BRAND_NAME_PLACEHOLDER', status: 'finalized' };
   assert.equal(ajv.validate(schemas[0], brandFinal), false);
   assert.ok(schemaErrors(schemas[0], brandFinal, 'brand.json').some((e) => e.includes('forbidden value')));
   const badColor = structuredClone(files[0]);
@@ -93,7 +93,11 @@ test('valid run: deterministic id, dates, rows ready for WF-00', async () => {
   assert.ok(r.brand_rows.some((b) => b.setting_key === 'visual.colors.primary' && b.value_type === 'string'));
   assert.ok(r.brand_rows.some((b) => b.setting_key === 'services' && b.value_type === 'json'));
   assert.ok(r.brand_rows.every((b) => typeof b.setting_value === 'string'));
-  assert.ok(r.warnings.some((w) => w.includes('BRAND_NAME_PLACEHOLDER')));
+  assert.deepEqual(r.warnings, []);
+  assert.equal(row.brand_name, files[0].brand_name);
+  const unnamed = (d) => { d.brand_name = 'BRAND_NAME_PLACEHOLDER'; };
+  const placeholder = await validate({ start_date: '2099-12-15', table_prefix: 'test_' }, { 0: unnamed, 1: unnamed });
+  assert.ok(placeholder.warnings.some((w) => w.includes('BRAND_NAME_PLACEHOLDER')));
   const again = await validate({ start_date: '2099-12-15', table_prefix: 'test_' });
   assert.equal(again.campaign_id, r.campaign_id);
   assert.equal(again.config_hash, r.config_hash);

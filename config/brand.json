@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "status": "not_finalized",
-  "brand_name": "BRAND_NAME_PLACEHOLDER",
-  "handle": "@BRAND_HANDLE_PLACEHOLDER",
+  "brand_name": "FlowPilot",
+  "handle": "@flowpilot.pk",
   "tagline": null,
   "niche": "AI & Business Automation",
   "brand_type": "faceless_technology_service",

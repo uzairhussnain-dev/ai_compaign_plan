@@ -46,8 +46,8 @@ const disk = (list = assets) => list.map((a) => ({ fileName: `${a.asset_id}.png`
 const prepare = async (input, over = {}) => (await runCode(codeOf(WF[5], 'Prepare Review Run'), { nodes: { 'Parse Config JSON': configDocs, 'Manual Run Input': [input ?? {}], ...over } }))[0];
 const base = { campaign_id: ID, table_prefix: 'test_', test_override: { allow_placeholder_brand: true } };
 
-async function review(input, { logs = [], rows = content, images = assets, files } = {}) {
-  const run = await prepare({ ...base, ...input });
+async function review(input, { logs = [], rows = content, images = assets, files, docs = configDocs } = {}) {
+  const run = await prepare({ ...base, ...input }, { 'Parse Config JSON': docs });
   assert.equal(run.valid, true, run.errors.join('; '));
   const [cc] = await runCode(codeOf(WF[5], 'Check Campaign'), { input: [{ rows: [campaign] }], nodes: { 'Prepare Review Run': [run] } });
   const nodes = { 'Prepare Review Run': [run], 'Check Campaign': [cc], 'Read Content': [{ rows }], 'Read Calendar': [{ rows: calendar }], 'Read Assets': [{ rows: images }], 'Read Publishing Logs': [{ rows: logs }] };
@@ -58,7 +58,7 @@ const merge = (logs, rows) => [...new Map([...logs, ...rows].map((r) => [r.publi
 
 test('input checks: defaults, named posts, unsupported values', async () => {
   const d = await prepare(node('Manual Run Input').parameters.jsonOutput && JSON.parse(node('Manual Run Input').parameters.jsonOutput));
-  assert.deepEqual([d.valid, d.action, d.table_prefix, d.brand_blocked], [true, 'list_pending', 'mkt_', true]);
+  assert.deepEqual([d.valid, d.action, d.table_prefix, d.brand_blocked], [true, 'list_pending', 'mkt_', false]);
   assert.deepEqual((await prepare({ action: 'approve', post_ids: ' D1-01, D1-02 ,D1-01' })).post_ids, ['D1-01', 'D1-02']);
   for (const [input, want] of [
     [{ action: 'publish_now' }, 'is not supported'],
@@ -185,10 +185,14 @@ test('a change after approval needs a new approval', async () => {
   assert.equal((await review({ action: 'approve', post_ids: ['D1-01'] }, { logs, images })).rows[0].publish_status, 'not_started');
 });
 
-test('placeholder brand name blocks packaging, but not approval', async () => {
-  const { rows: logs, allowed } = await review({ action: 'approve', post_ids: ['D1-01'], test_override: null });
+test('placeholder brand name or handle blocks packaging, but not approval', async () => {
+  const docs = structuredClone(configDocs);
+  docs[0].data.handle = '@BRAND_HANDLE_PLACEHOLDER';
+  const { rows: logs, allowed } = await review({ action: 'approve', post_ids: ['D1-01'], test_override: null }, { docs });
   assert.equal(allowed, true);
-  assert.match((await review({ action: 'prepare_package', test_override: null }, { logs })).errors[0], /brand name is still a placeholder/);
+  assert.match((await review({ action: 'prepare_package', test_override: null }, { logs, docs })).errors[0], /brand name is still a placeholder/);
+  assert.equal((await review({ action: 'prepare_package' }, { logs, docs })).allowed, true, 'tests may lift it on test_ tables');
+  assert.equal((await review({ action: 'prepare_package', test_override: null }, { logs })).allowed, true, 'the real brand name is not blocked');
 });
 
 test('package checker compares every file on disk', async () => {

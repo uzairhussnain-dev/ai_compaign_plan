@@ -1,7 +1,7 @@
 # AI Marketing Automation (University Experiment)
 
-Local, zero-cost n8n automation for a faceless **AI & Business Automation** service brand
-(`BRAND_NAME_PLACEHOLDER` until you choose the name), running a **5-day, PKR 2,000 Instagram awareness
+Local, zero-cost n8n automation for **FlowPilot** (@flowpilot.pk), a faceless
+**AI & Business Automation** service brand, running a **5-day, PKR 2,000 Instagram awareness
 campaign** aimed at small businesses and startups in Pakistan.
 
 > Academic marketing experiment. No real customers or revenue are expected or claimed.

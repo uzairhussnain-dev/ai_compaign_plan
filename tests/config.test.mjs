@@ -48,6 +48,7 @@ test('guardrail: brand cannot be marked finalized while using the placeholder na
   const v = compile('brand');
   const b = clone(readJson(join(P.config, 'brand.json')));
   assert.equal(v(b), true);
+  b.brand_name = 'BRAND_NAME_PLACEHOLDER';
   b.status = 'finalized';
   assert.equal(v(b), false);
 });

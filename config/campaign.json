@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "campaign_name": "Instagram Awareness Pilot - AI & Business Automation",
-  "brand_name": "BRAND_NAME_PLACEHOLDER",
+  "brand_name": "FlowPilot",
   "niche": "AI & Business Automation",
   "platform": "instagram",
   "country": "PK",
@@ -15,8 +15,8 @@
   "budget_total": 2000,
   "budget_daily": 400,
   "instagram_account": {
-    "status": "to_be_created",
-    "handle": null
+    "status": "created",
+    "handle": "@flowpilot.pk"
   },
   "academic_context": {
     "type": "university_digital_marketing_experiment",

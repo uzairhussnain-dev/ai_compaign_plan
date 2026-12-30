@@ -4,7 +4,7 @@ How to run the campaign with this system. Steps marked **(Phase 3)** become avai
 
 ## 0. Before you start
 
-- [ ] Choose the brand name, then edit `config/brand.json` (`brand_name`, `handle`, `tagline`) and `config/campaign.json` (`brand_name`).
+- [x] Brand name: **FlowPilot**, @flowpilot.pk. To change it, edit `config/brand.json` (`brand_name`, `handle`, `tagline`) and `config/campaign.json` (`brand_name`).
       When final, set `brand.status` to `"finalized"`. Validation refuses `finalized` while the name is still the placeholder.
 - [ ] Optionally adjust `brand.visual.colors` / `typography`. Templates pick the changes up automatically.
 - [ ] Choose the campaign start date (you'll enter it when you run WF-01).
