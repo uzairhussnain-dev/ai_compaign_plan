@@ -89,7 +89,7 @@ function outputCount(node) {
 }
 
 function baseOutputCount(node) {
-  if (node.type === 'n8n-nodes-base.if') return 2;
+  if (node.type === 'n8n-nodes-base.if' || node.type === 'n8n-nodes-base.splitInBatches') return 2;
   if (node.type === 'n8n-nodes-base.switch') {
     const p = node.parameters || {};
     if (p.mode === 'expression') return p.numberOutputs ?? 4;

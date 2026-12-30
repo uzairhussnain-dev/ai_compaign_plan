@@ -1,6 +1,7 @@
 // Test harness workflows (inactive, named "TEST | ..."), run with `n8n execute` by
 // scripts/test-workflows.sh. They use test_ tables only and drop them afterwards.
-import { IDS, NAMES, callWf00, codeNode, readCode, switchRules, workflow, workflowInputs, workflowRef } from './lib.mjs';
+import { callWf00, codeNode, IDS, injectShared, NAMES, readCode, switchRules, workflow, workflowInputs, workflowRef } from './lib.mjs';
+import { makeWf03 } from './wf-03-ai-content-generator.mjs';
 
 const SRC = 'tests/workflows/src';
 const FAKE = readCode(`${SRC}/wf99-fake-secrets.js`);
@@ -288,6 +289,110 @@ export const testWf02 = workflow({
   ],
 });
 
+// ---- WF-03: the real workflow, plus a copy whose Gemini call goes to a mock in this n8n.
+export const MOCK_PATH = 'insta-mock-gemini-7b1f4c52-3f0e-4a53-9d0c-6a1c2f7e9b34';
+const LOCAL_ONLY = { ipWhitelist: '127.0.0.1,::1' };
+
+export const testMockServer = workflow({
+  id: IDS.TEST_MOCK_SERVER,
+  name: NAMES.TEST_MOCK_SERVER,
+  description: 'Gemini-shaped test replies (valid, rule-breaking, 429). Accepts calls from inside the n8n container only; published only while tests run.',
+  nodes: [
+    {
+      name: 'Receive Gemini Call',
+      type: 'n8n-nodes-base.webhook',
+      typeVersion: 2.3,
+      position: [0, 0],
+      webhookId: '7b1f4c52-3f0e-4a53-9d0c-6a1c2f7e9b34',
+      parameters: { httpMethod: 'POST', path: MOCK_PATH, authentication: 'none', responseMode: 'responseNode', options: LOCAL_ONLY },
+    },
+    injectShared(codeNode('Build Mock Reply', `${SRC}/mock-gemini-reply.js`, [240, 0]), { SHARED_CONTENT_TEMPLATES: 'workflows/src/_shared/content-templates.js' }),
+    {
+      name: 'Send Mock Reply',
+      type: 'n8n-nodes-base.respondToWebhook',
+      typeVersion: 1.5,
+      position: [480, 0],
+      parameters: { respondWith: 'json', responseBody: '={{ JSON.stringify($json.reply) }}', options: { responseCode: '={{ $json.code }}' } },
+    },
+  ],
+  edges: [
+    ['Receive Gemini Call', 'Build Mock Reply'],
+    ['Build Mock Reply', 'Send Mock Reply'],
+  ],
+});
+
+export const testWf03Mocked = makeWf03({
+  id: IDS.TEST_WF03_MOCKED,
+  name: NAMES.TEST_WF03_MOCKED,
+  description: 'Generated copy of WF-03; only the Gemini URL and authentication differ (mock server, no credential).',
+  gemini: { url: `http://127.0.0.1:5678/webhook/${MOCK_PATH}`, authentication: 'none', genericAuthType: undefined },
+});
+
+const callChild = (name, position, key, fields, extra = {}, mode = 'each') => ({
+  name,
+  type: 'n8n-nodes-base.executeWorkflow',
+  typeVersion: 1.4,
+  position,
+  parameters: { source: 'database', workflowId: workflowRef(IDS[key], NAMES[key]), workflowInputs: workflowInputs(fields), mode, options: { waitForSubWorkflow: true } },
+  ...extra,
+});
+const contentRun = (id, ai) => [
+  { name: 'campaign_id', type: 'string', value: id },
+  { name: 'table_prefix', type: 'string', value: 'test_' },
+  { name: 'ai_override', type: 'any', value: ai },
+];
+
+export const testWf03 = workflow({
+  id: IDS.TEST_WF03,
+  name: NAMES.TEST_WF03,
+  description: 'Creates four campaigns (WF-01) and three plans (WF-02), runs WF-03 seven times and its mock-Gemini copy once, checks responses and stored rows, then drops the test tables.',
+  nodes: [
+    manualTrigger('Start Tests'),
+    runnerTrigger(),
+    callWf00Node('Drop Old Test Tables', [240, 0], { action: 'drop_test_tables', options: T01 }, { onError: 'continueRegularOutput' }),
+    codeNode('List Campaigns', `${SRC}/wf03-campaigns.js`, [480, 0]),
+    callChild('Create Campaigns', [720, 0], 'WF01', [
+      { name: 'start_date', type: 'string', value: '2099-12-15' },
+      { name: 'campaign_name', type: 'string', value: '={{ $json.campaign_name }}' },
+      { name: 'table_prefix', type: 'string', value: 'test_' },
+      { name: 'overrides', type: 'any', value: '={{ null }}' },
+    ]),
+    codeNode('Choose Campaigns To Plan', `${SRC}/wf03-to-plan.js`, [960, 0]),
+    callChild('Plan Campaigns', [1200, 0], 'WF02', contentRun('={{ $json.campaign_id }}', '={{ { enabled: false } }}')),
+    codeNode('Build Test Cases', `${SRC}/wf03-build-cases.js`, [1440, 0]),
+    callChild('Run WF-03', [1680, 0], 'WF03', contentRun('={{ $json.campaign_id }}', '={{ $json.ai_override }}'), { onError: 'continueRegularOutput' }),
+    {
+      ...callWf00Node('Skip Slots For Mock Run', [1920, 0], {
+        action: 'update',
+        table: 'content_calendar',
+        payload: "={{ { status: 'skipped' } }}",
+        filter: "={{ ['D2-01', 'D3-01', 'D4-01', 'D5-01', 'D5-02'].map(d => ({ column: 'calendar_id', value: 'CAL-' + $('Create Campaigns').all()[2].json.campaign_id + '-' + d })) }}",
+        options: "={{ { table_prefix: 'test_', match: 'any' } }}",
+      }),
+      executeOnce: true,
+    },
+    codeNode('Start Mock Run', `${SRC}/wf03-start-mock-run.js`, [2160, 0]),
+    callChild('Run WF-03 With Mock Gemini', [2400, 0], 'TEST_WF03_MOCKED', contentRun('={{ $json.campaign_id }}', '={{ { enabled: true } }}'), { onError: 'continueRegularOutput' }, 'once'),
+    codeNode('Stop Mock Run', `${SRC}/wf03-stop-mock-run.js`, [2640, 0]),
+    listTest('Read Content', [2880, 0], 'generated_content'),
+    listTest('Read Calendar', [3120, 0], 'content_calendar'),
+    listTest('Read Campaigns', [3360, 0], 'campaigns'),
+    listTest('Read Execution Log', [3600, 0], 'execution_log'),
+    listTest('Read Error Log', [3840, 0], 'error_log'),
+    injectShared(codeNode('Check Results', `${SRC}/wf03-check-results.js`, [4080, 0]), {
+      SHARED_STRATEGY_RULES: 'workflows/src/_shared/strategy-rules.js',
+      SHARED_CONTENT_RULES: 'workflows/src/_shared/content-rules.js',
+    }),
+    callWf00Node('Drop Test Tables', [4320, 0], { action: 'drop_test_tables', options: T01 }, { onError: 'continueRegularOutput' }),
+    codeNode('Report Result', `${SRC}/wf03-report-result.js`, [4560, 0]),
+  ],
+  edges: [
+    ['Start Tests', 'Drop Old Test Tables'],
+    ['Receive Runner Call', 'Drop Old Test Tables'],
+    ...['Drop Old Test Tables', 'List Campaigns', 'Create Campaigns', 'Choose Campaigns To Plan', 'Plan Campaigns', 'Build Test Cases', 'Run WF-03', 'Skip Slots For Mock Run', 'Start Mock Run', 'Run WF-03 With Mock Gemini', 'Stop Mock Run', 'Read Content', 'Read Calendar', 'Read Campaigns', 'Read Execution Log', 'Read Error Log', 'Check Results', 'Drop Test Tables', 'Report Result'].flatMap((n, i, all) => (i ? [[all[i - 1], n]] : [])),
+  ],
+});
+
 // Webhook entry point for scripts/test-workflows.sh. Accepts requests from inside the
 // n8n container only (IP allow-list 127.0.0.1/::1; n8n itself listens on 127.0.0.1).
 // It is published only while the tests run, then unpublished again.
@@ -295,7 +400,7 @@ export const RUNNER_PATH = 'insta-tests-e2c49bf9-e88e-4328-9d2f-bb5245318d15';
 export const testRunner = workflow({
   id: IDS.TEST_RUNNER,
   name: NAMES.TEST_RUNNER,
-  description: 'Starts the TEST harnesses inside the n8n server. POST {"suite":"ping"|"wf00"|"wf99"|"wf01"|"wf02"}. Localhost only; published only during npm run test:workflows.',
+  description: 'Starts the TEST harnesses inside the n8n server. POST {"suite":"ping"|"wf00"|"wf99"|"wf01"|"wf02"|"wf03"}. Localhost only; published only during npm run test:workflows.',
   nodes: [
     {
       name: 'Receive Test Request',
@@ -317,13 +422,14 @@ export const testRunner = workflow({
       type: 'n8n-nodes-base.switch',
       typeVersion: 3.5,
       position: [240, 0],
-      parameters: switchRules('={{ $json.body.suite }}', ['ping', 'wf00', 'wf99', 'wf01', 'wf02']),
+      parameters: switchRules('={{ $json.body.suite }}', ['ping', 'wf00', 'wf99', 'wf01', 'wf02', 'wf03']),
     },
     codeNode('Answer Ping', `${SRC}/runner-answer-ping.js`, [480, -200]),
     callHarness('Run WF-00 Suite', [480, 0], IDS.TEST_WF00, NAMES.TEST_WF00),
     callHarness('Run WF-99 Suite', [480, 200], IDS.TEST_WF99, NAMES.TEST_WF99),
     callHarness('Run WF-01 Suite', [480, 400], IDS.TEST_WF01, NAMES.TEST_WF01),
     callHarness('Run WF-02 Suite', [480, 600], IDS.TEST_WF02, NAMES.TEST_WF02),
+    callHarness('Run WF-03 Suite', [480, 800], IDS.TEST_WF03, NAMES.TEST_WF03),
   ],
   edges: [
     ['Receive Test Request', 'Choose Suite'],
@@ -332,5 +438,6 @@ export const testRunner = workflow({
     ['Choose Suite', 'Run WF-99 Suite', 2],
     ['Choose Suite', 'Run WF-01 Suite', 3],
     ['Choose Suite', 'Run WF-02 Suite', 4],
+    ['Choose Suite', 'Run WF-03 Suite', 5],
   ],
 });

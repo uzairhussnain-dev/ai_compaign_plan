@@ -7,7 +7,8 @@ Specification for the ten n8n workflows.
 | WF-00 Data Access, WF-99 Error Handler | **Built (Phase 3)**: `workflows/WF-00-data-access.json`, `workflows/WF-99-error-handler.json`, imported inactive |
 | WF-01 Campaign Initialization | **Built (Phase 3)**: `workflows/WF-01-campaign-initialization.json`, imported inactive into your original ID `Di9njXxf9J5ODYGa` |
 | WF-02 AI Marketing Strategist | **Built (Phase 3)**: `workflows/WF-02-ai-marketing-strategist.json` (ID `Wf02Strategist01`), imported inactive |
-| WF-03 … WF-08 | Designed, not yet built |
+| WF-03 AI Content Generator | **Built (Phase 3)**: `workflows/WF-03-ai-content-generator.json` (ID `Wf03ContentGen01`), imported inactive |
+| WF-04 … WF-08 | Designed, not yet built |
 
 The JSON is generated: Code-node JavaScript lives in `workflows/src/`, node layout in `scripts/workflows/*.mjs`, and `npm run build:workflows` writes the JSON (`--check` fails if it drifts). Do not hand-edit the JSON; edit the sources and rebuild.
 
@@ -115,14 +116,22 @@ These are copied into the Code nodes that need them (Code nodes cannot import pr
 
 ## 6. WF-03 | AI Content Generator
 
+**File:** `workflows/WF-03-ai-content-generator.json` · **ID:** `Wf03ContentGen01` · **Sources:** `workflows/src/wf-03/`, `workflows/src/_shared/content-rules.js`, `workflows/src/_shared/content-templates.js`, `config/prompts/content.v1.md`, `scripts/workflows/wf-03-ai-content-generator.mjs`
+
 | | |
 |---|---|
-| Triggers | Manual (all `planned` calendar items of the latest campaign), Execute Workflow Trigger `{campaign_id, calendar_ids?, regenerate?}` |
-| Steps | WF-00 `list content_calendar` (status `planned`) → **Loop Over Items** (batch size 1) → `Build Content Prompt` (per format: `caption.v1.md`, `carousel.v1.md`, `reel.v1.md`, `story.v1.md`) → `Throttle Gemini Calls` (Wait) → `Call Gemini API` → `Parse Content JSON` → `Run Quality Checks` → **IF failed and first try** → re-prompt with the issues → `Compute Content Hash` → WF-00 `exists` by hash → WF-00 `insert generated_content` (version + 1) → WF-00 `update content_calendar` (status `content_generated`) |
-| Quality checks (rule-based, not AI) | Hook ≤ 90 characters; caption ≤ 2,200; 3–15 hashtags matching `^#[A-Za-z0-9_]+$`; no banned claims (regex list: `guarantee`, `100%`, `double your`, `#1`, `best in Pakistan`, made-up percentages, testimonial phrasing such as "our client"); CTA from the soft-CTA list; carousel 3–10 slides, each title ≤ 60 characters and body ≤ 260; reel script 15–60 s with scenes; alt text present. Score = 100 − penalties. A score below 70 or any banned claim gives `needs_review`. |
-| Language | Natural, simple English for Pakistani small-business owners (the voice rules in brand.json). No Urdu script unless requested. |
-| Output | `{ ok, campaign_id, generated:n, skipped_duplicates:n, needs_review:n, fallback_used:n }` |
-| Test | ai.enabled=false → template content for each planned item; every row passes the checks; a second run → `skipped_duplicates`. |
+| Triggers | **Manual Trigger** (newest `strategy_ready` campaign, prefix `mkt_`) and **Execute Workflow Trigger** `{ campaign_id?, table_prefix?, ai_override? }`. Error workflow `Wf99ErrorHandler`. |
+| Steps | Config and prompt → `Prepare Content Run` → `Find Campaign` → `Check Campaign` → `Read Calendar`, `Read Personas`, `Read Existing Content` (WF-00 `list`) → `Plan Content` → `Build Content Requests` → **`Use Gemini?`** → loop or template → `Assemble Content` → WF-00 `insert generated_content` → `Mark Calendar Generated` (`planned` → `content_generated`) → `Mark Content Ready` (campaign → `content_ready`) → `Build Run Result` → `Log Content Run` → `Return Run Result` |
+| Rejected | Invalid input; a missing, cancelled or completed campaign; an empty calendar. All go to WF-99. |
+| No duplicates | `content_id` = `CNT-<calendar_id>-v1`. Slots that already have content, and `skipped` slots, are left alone. A re-run returns `already_exists`. If a run was interrupted after the insert, the next run only repairs the calendar statuses (`statuses_repaired`). WF-00 `insert` also skips existing keys. |
+| Gemini loop | One call per slot: `Loop Over Slots` → `Pace Gemini Calls` (at least 6 s; `settings.ai.throttle` can only make it slower, up to 60 s) → `Call Gemini API` (3 tries, 5 s apart). Replies come back in slot order. A permanent failure (no credential, rejected key, bad request, unknown model) or the third failed slot stops further calls, and the remaining slots use the template. Execution timeout: 25 minutes. |
+| Fallback | Per slot: a failed call, invalid JSON or a broken rule gives that slot the template content, with the reason in `fallbacks` and the execution log. |
+| Rules (`content-rules.js`) | The same check for AI and template text. Hook ≤ 90 characters, caption ≤ 2,200, CTA ≤ 40 (template limit), alt text ≤ 300, 3–15 unique hashtags, 3–10 slides for a carousel, 2–10 scenes and 15–60 s for a Reel (scene times must add up). No percentages, customer counts, prices, guarantees, client claims, pressure wording, links, e-mail addresses, phone numbers, placeholders or Urdu script. Score = 100 − penalties; below 70 or any broken rule → `needs_review`. Rule checks catch known patterns, not every untrue sentence, so WF-05 still needs your approval. |
+| Templates (`content-templates.js`) | Text for 4 services × 4 pillars, combined with the slot's topic and format; examples are labelled as examples. |
+| Nulls | `carousel_slides` only for carousels, `reel_script` only for Reels, `model` only for AI rows; otherwise `null`. |
+| Output | `{ ok, status: "created" \| "already_exists" \| "statuses_repaired", campaign_id, campaign_status, message, counts: { calendar_items, generated, skipped_duplicates, ai_generated, template_fallback, needs_review }, fallbacks, ids, warnings }` |
+| Changed from the first design | No second AI prompt after a failed check (the template is used instead, which saves free-tier calls), one prompt file for all formats, and no `regenerate` option yet. |
+| Tests | Offline: `tests/wf03.test.mjs`. Live: `TEST \| WF-03 AI Content Generator Tests`, including a generated copy of WF-03 whose Gemini call goes to `TEST \| Mock Gemini Server`. |
 
 ## 7. WF-04 | Creative Generator
 
@@ -197,4 +206,4 @@ Not used: `n8n Assistant model` (your existing credential, left untouched).
 
 ## 14. Prompts (Phase 3)
 
-Versioned prompt files in `config/prompts/` (read-only in n8n): `strategy.v1.md`, `caption.v1.md`, `carousel.v1.md`, `reel.v1.md`, `story.v1.md`, `analysis.v1.md`, `presentation.v1.md`. Each one contains the role, brand voice rules (inserted from brand.json), hard rules (no invented facts, clients, results or guarantees), the exact JSON output shape and one example. `settings.ai.prompt_version` selects the version.
+Versioned prompt files in `config/prompts/` (read-only in n8n): `strategy.v1.md` (WF-02) and `content.v1.md` (WF-03, all formats) exist; `analysis.v1.md` and `presentation.v1.md` are planned. Each one contains the role, brand voice rules (inserted from brand.json), hard rules (no invented facts, clients, results or guarantees) and the exact JSON output shape. `settings.ai.prompt_version` selects the version.

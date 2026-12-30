@@ -30,17 +30,16 @@ for f in "${files[@]}"; do
   node -e 'const w=JSON.parse(require("fs").readFileSync(process.argv[1]));if(w.active!==false){console.error(process.argv[1]+": active must be false");process.exit(1)}' "$f"
 done
 
+# One n8n process imports the whole batch (each n8n CLI start takes several seconds).
 tmp="/tmp/wf-import-$$"
 docker exec "$CONTAINER" mkdir -p "$tmp"
 trap 'docker exec "$CONTAINER" rm -rf "$tmp" >/dev/null 2>&1 || true' EXIT
-for f in "${files[@]}"; do
-  docker cp -q "$f" "$CONTAINER:$tmp/$(basename "$f")"
-  id=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).id' "$f")
-  docker exec "$CONTAINER" n8n import:workflow --input="$tmp/$(basename "$f")" 2>&1 | grep -v -E '^\s*$|deprecat|N8N_RUNNERS' || true
-  echo "imported $f -> $id"
-done
+for f in "${files[@]}"; do docker cp -q "$f" "$CONTAINER:$tmp/$(basename "$f")"; done
+docker exec "$CONTAINER" n8n import:workflow --separate --input="$tmp" 2>&1 | grep -v -E '^\s*$|deprecat|N8N_RUNNERS|license SDK' || true
+# Trust the database, not the CLI output: every file must match what is stored.
+python3 -I scripts/lib/n8n_state.py match "${files[@]}"
 
-active=$(docker exec "$CONTAINER" n8n list:workflow --active=true 2>/dev/null || true)
+active=$(python3 -I scripts/lib/n8n_state.py published)
 if [ -n "$active" ]; then
   echo "WARNING: active workflows found:" >&2
   echo "$active" >&2

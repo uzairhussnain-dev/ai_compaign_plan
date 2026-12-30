@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Live workflow tests inside the n8n server.
-#   bash scripts/test-workflows.sh            # all suites: WF-00, WF-99, WF-01, WF-02
-#   bash scripts/test-workflows.sh wf00|wf99|wf01|wf02  # one or more suites
+#   bash scripts/test-workflows.sh            # all suites: WF-00, WF-99, WF-01, WF-02, WF-03
+#   bash scripts/test-workflows.sh wf00|wf99|wf01|wf02|wf03  # one or more suites
 #
 # Why it works this way (n8n 3.5.6):
 #   - `n8n execute` (CLI) cannot load the Data Table module, so tests must run in the server.
@@ -17,25 +17,32 @@ CONTAINER="${N8N_CONTAINER:-insta-campaign-n8n}"
 RUNNER_PATH=$(node -e 'const w=require("./tests/workflows/TEST-live-test-runner.json");console.log(w.nodes.find(n=>n.type==="n8n-nodes-base.webhook").parameters.path)')
 URL="http://127.0.0.1:5678/webhook/$RUNNER_PATH"
 # Publish order matters: n8n refuses to publish a workflow whose sub-workflows are unpublished.
-ORDER=(Wf00DataAccess01 Wf99ErrorHandler Di9njXxf9J5ODYGa Wf02Strategist01 WfT99FailChild01 WfT00DataTests01 WfT99ErrorTest01 WfT01CampaignTst WfT02StrategyTst WfTLiveRunner001)
+ORDER=(Wf00DataAccess01 Wf99ErrorHandler Di9njXxf9J5ODYGa Wf02Strategist01 Wf03ContentGen01 WfT99FailChild01 WfT00DataTests01 WfT99ErrorTest01 WfT01CampaignTst WfT02StrategyTst WfT03MockServer1 WfT03GeminiMock1 WfT03ContentTst1 WfTLiveRunner001)
 suites=("$@")
-[ ${#suites[@]} -eq 0 ] && suites=(wf00 wf99 wf01 wf02)
+[ ${#suites[@]} -eq 0 ] && suites=(wf00 wf99 wf01 wf02 wf03)
 
 n8n_cli() { docker exec "$CONTAINER" n8n "$@" 2>&1 | grep -v -E 'license SDK|^\s*$' || true; }
-published() { docker exec "$CONTAINER" n8n list:workflow --active=true 2>/dev/null | cut -d'|' -f1; }
+# Reads the database (read-only, 0.05 s) instead of starting an n8n process (6 s).
+published() { python3 -I scripts/lib/n8n_state.py published; }
 post() { docker exec "$CONTAINER" wget -q -O- -T "$2" --header 'Content-Type: application/json' --post-data "{\"suite\":\"$1\"}" "$URL" 2>/dev/null; }
 
 node scripts/build-workflows.mjs --check
 node scripts/validate-workflows.mjs > /dev/null || { echo "validation failed: run npm run validate:workflows" >&2; exit 1; }
+imported=$(python3 -I scripts/lib/n8n_state.py ids)
 for id in "${ORDER[@]}"; do
-  docker exec "$CONTAINER" n8n list:workflow 2>/dev/null | cut -d'|' -f1 | grep -qx "$id" || { echo "workflow $id is not imported: run npm run import:workflows -- --tests" >&2; exit 1; }
+  grep -qx "$id" <<<"$imported" || { echo "workflow $id is not imported: run npm run import:workflows -- --tests" >&2; exit 1; }
 done
 
 before=$(published)
 we_published=()
 restore() {
   local i
-  for ((i=${#we_published[@]}-1; i>=0; i--)); do n8n_cli unpublish:workflow --id="${we_published[$i]}" > /dev/null; done
+  # One command is enough when nothing was published before and only our workflows are now.
+  if [ -z "$before" ] && [ "$(published | sort)" = "$(printf '%s\n' "${we_published[@]}" | sort)" ]; then
+    n8n_cli unpublish:workflow --all > /dev/null
+  else
+    for ((i=${#we_published[@]}-1; i>=0; i--)); do n8n_cli unpublish:workflow --id="${we_published[$i]}" > /dev/null; done
+  fi
   local now; now=$(published)
   if [ "$now" != "$before" ]; then echo "WARNING: publish state differs from before the tests:" >&2; echo "$now" >&2; return 1; fi
   echo "publish state restored ($( [ -z "$before" ] && echo 'nothing published' || echo "$before" | tr '\n' ' '))"

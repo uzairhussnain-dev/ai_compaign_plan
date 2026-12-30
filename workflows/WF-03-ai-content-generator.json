@@ -1,0 +1,1726 @@
+{
+  "id": "Wf03ContentGen01",
+  "name": "WF-03 | AI Content Generator",
+  "description": "Writes hooks, captions, hashtags, carousel slides, Reel scripts and alt text for every calendar slot with Gemini (paced, retried) or the template library, checks them against the no-fabrication rules, and stores them once via WF-00.",
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "6b01c118-b809-492c-a574-8dce9c85d24f",
+      "name": "Start Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "campaign_id",
+              "type": "string"
+            },
+            {
+              "name": "table_prefix",
+              "type": "string"
+            },
+            {
+              "name": "ai_override",
+              "type": "any"
+            }
+          ]
+        }
+      },
+      "id": "8b7c9f3f-f593-445b-af39-a343ef0c71ca",
+      "name": "Receive Content Request",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/home/node/.n8n-files/config/{brand,settings}.json",
+        "options": {}
+      },
+      "id": "f18ad297-220e-4a90-ade9-30d5254f2b00",
+      "name": "Read Config Files",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        100
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "binaryPropertyName": "data",
+        "destinationKey": "data",
+        "options": {}
+      },
+      "id": "1d0d5469-02e4-4016-a588-8d199f5f90a5",
+      "name": "Parse Config JSON",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/home/node/.n8n-files/config/prompts/content.v1.md",
+        "options": {}
+      },
+      "id": "4a5af68b-c1b9-4f1c-a0dd-e7217698ffca",
+      "name": "Read Content Prompt",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        100
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "data",
+        "options": {}
+      },
+      "id": "ab50dde7-4b91-4f97-a0da-adb1225f80ba",
+      "name": "Parse Prompt Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-03 | Prepare Content Run\n// Resolves { campaign_id?, table_prefix?, ai_override? } against settings.json.\nconst MIN_PACING_MS = 6000;\nconst errors = [];\nconst isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);\nconst blank = (v) => v === null || v === undefined || (typeof v === 'string' && v.trim() === '');\nconst docs = $('Parse Config JSON').all().map((i) => (i.json && i.json.data !== undefined ? i.json.data : i.json));\nconst brand = docs.find((x) => isObj(x) && Array.isArray(x.services) && isObj(x.visual));\nconst settings = docs.find((x) => isObj(x) && isObj(x.data) && isObj(x.ai));\nconst prompt = $('Parse Prompt Text').first().json.data;\nif (!brand) errors.push('config/brand.json could not be read');\nif (!settings) errors.push('config/settings.json could not be read');\nif (typeof prompt !== 'string' || !prompt.includes('{{output_shape}}')) errors.push('config/prompts/content.v1.md could not be read');\n\nlet run = {};\ntry {\n  if ($('Receive Content Request').isExecuted) run = $('Receive Content Request').first().json || {};\n} catch (e) {\n  run = {};\n}\nconst prefix = blank(run.table_prefix) ? settings && settings.data.table_prefix : run.table_prefix;\nif (typeof prefix !== 'string' || !/^[a-z][a-z0-9]{0,19}_$/.test(prefix)) errors.push(`table_prefix \"${prefix}\" is invalid`);\nconst campaignId = blank(run.campaign_id) ? null : String(run.campaign_id).trim();\nif (campaignId !== null && !/^CMP-\\d{8}-[0-9a-f]{8}$/.test(campaignId)) errors.push(`campaign_id \"${campaignId}\" is not a valid campaign ID (CMP-YYYYMMDD-xxxxxxxx)`);\n\nconst ai = settings ? { ...settings.ai } : {};\nif (!blank(run.ai_override)) {\n  if (!isObj(run.ai_override)) errors.push('ai_override must be an object like {\"enabled\": false}');\n  else {\n    const o = run.ai_override;\n    for (const k of Object.keys(o)) if (!['enabled', 'model'].includes(k)) errors.push(`ai_override.${k} is not supported (use enabled, model)`);\n    if (o.enabled !== undefined && typeof o.enabled !== 'boolean') errors.push('ai_override.enabled must be true or false');\n    if (o.model !== undefined && (typeof o.model !== 'string' || !/^[a-z0-9][a-z0-9.\\-]{2,60}$/.test(o.model))) errors.push('ai_override.model must be a model name like gemini-3.8-flash');\n    if (typeof o.enabled === 'boolean') ai.enabled = o.enabled;\n    if (typeof o.model === 'string') ai.model = o.model;\n  }\n}\n// Settings can slow the calls down, never below 6 s (free-tier rate limits).\nconst configured = Number(ai.throttle && ai.throttle.min_ms_between_calls);\nconst pacingMs = Math.min(60000, Math.max(MIN_PACING_MS, Number.isFinite(configured) ? configured : 0));\nreturn [\n  {\n    json: {\n      valid: errors.length === 0,\n      errors,\n      table_prefix: prefix,\n      campaign_id: campaignId,\n      // Without a campaign_id (manual run) the newest \"strategy_ready\" campaign is used.\n      campaign_filter: campaignId ? { campaign_id: campaignId } : { status: 'strategy_ready' },\n      ai: { enabled: ai.enabled === true, model: ai.model, endpoint_template: ai.endpoint_template, max_output_tokens: ai.max_output_tokens, timeout_ms: ai.timeout_ms, prompt_version: ai.prompt_version, pacing_seconds: pacingMs / 1000 },\n    },\n  },\n];\n"
+      },
+      "id": "0b7f0d95-91a8-4df7-a798-5098b4f89e0d",
+      "name": "Prepare Content Run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "is-request-valid-",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "a1fb288e-c2f8-483f-a988-5caa264f5980",
+      "name": "Is Request Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ ($json.table_prefix === 'test_' ? '[table_prefix:test_] ' : '') + 'WF-03 rejected the request: ' + $json.errors.join('; ') }}"
+      },
+      "id": "29cfd249-d3de-46b0-a9df-e5fbcc4c7f0d",
+      "name": "Reject Invalid Request",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "campaigns",
+            "payload": "={{ null }}",
+            "filter": "={{ $('Prepare Content Run').first().json.campaign_filter }}",
+            "options": "={{ { table_prefix: $('Prepare Content Run').first().json.table_prefix, limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "7d7f2fb7-2c6f-455f-adf0-992fb3691d79",
+      "name": "Find Campaign",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-03 | Check Campaign\nconst run = $('Prepare Content Run').first().json;\nconst res = $input.first().json;\nconst errors = [];\nconst rows = Array.isArray(res.rows) ? res.rows : [];\nlet campaign = null;\nif (run.campaign_id) campaign = rows.find((r) => r.campaign_id === run.campaign_id) || null;\nelse campaign = [...rows].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] || null;\nif (!campaign) {\n  errors.push(run.campaign_id ? `campaign ${run.campaign_id} was not found in ${run.table_prefix}campaigns; run WF-01 first` : `no campaign with status \"strategy_ready\" in ${run.table_prefix}campaigns; run WF-02 first`);\n} else if (['cancelled', 'completed'].includes(campaign.status)) {\n  errors.push(`campaign ${campaign.campaign_id} is ${campaign.status}; no content is generated`);\n}\nreturn [{ json: { ready: errors.length === 0, errors, table_prefix: run.table_prefix, campaign } }];\n"
+      },
+      "id": "fb53dd29-b31b-448f-a9eb-6ed82449c6bf",
+      "name": "Check Campaign",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "is-campaign-ready-",
+              "leftValue": "={{ $json.ready }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "2201d9a4-2a36-43c7-a3dd-0ddcbbd8344c",
+      "name": "Is Campaign Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2160,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ ($json.table_prefix === 'test_' ? '[table_prefix:test_] ' : '') + 'WF-03 cannot write content for this campaign: ' + $json.errors.join('; ') }}"
+      },
+      "id": "0eab5954-b7e2-42f9-a050-d42cef0c81ff",
+      "name": "Reject Campaign",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "content_calendar",
+            "payload": "={{ null }}",
+            "filter": "={{ { campaign_id: $('Check Campaign').first().json.campaign.campaign_id } }}",
+            "options": "={{ { table_prefix: $('Prepare Content Run').first().json.table_prefix, limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "817ea08f-d74e-4273-ae01-d3d30205b32a",
+      "name": "Read Calendar",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "audience_personas",
+            "payload": "={{ null }}",
+            "filter": "={{ { campaign_id: $('Check Campaign').first().json.campaign.campaign_id } }}",
+            "options": "={{ { table_prefix: $('Prepare Content Run').first().json.table_prefix, limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "99aba0e3-ae50-433c-ae00-7ee67dd358ef",
+      "name": "Read Personas",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2640,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "generated_content",
+            "payload": "={{ null }}",
+            "filter": "={{ { campaign_id: $('Check Campaign').first().json.campaign.campaign_id } }}",
+            "options": "={{ { table_prefix: $('Prepare Content Run').first().json.table_prefix, limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "9e31cb97-fbd4-4244-a51f-5dde6e77e7a9",
+      "name": "Read Existing Content",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-03 | Plan Content\n// Decides which calendar slots still need content. A slot that already has a\n// generated_content row is never generated again; if only its status was left behind\n// (an interrupted run), the status is repaired.\nconst { campaign, table_prefix } = $('Check Campaign').first().json;\nconst byDay = (a, b) => a.day_number - b.day_number || String(a.scheduled_time).localeCompare(String(b.scheduled_time)) || a.calendar_id.localeCompare(b.calendar_id);\nconst calendar = ($('Read Calendar').first().json.rows || []).filter((r) => r.campaign_id === campaign.campaign_id && r.status !== 'skipped').sort(byDay);\nconst personas = $('Read Personas').first().json.rows || [];\nconst existing = new Set(($('Read Existing Content').first().json.rows || []).map((r) => r.calendar_id));\nconst errors = [];\nif (calendar.length === 0) errors.push(`campaign ${campaign.campaign_id} has no content calendar in ${table_prefix}content_calendar; run WF-02 first`);\nconst slots = calendar.filter((r) => !existing.has(r.calendar_id));\nconst repair = calendar.filter((r) => existing.has(r.calendar_id) && r.status === 'planned');\n// Only \"planned\" slots move forward; later statuses are never set back.\nconst markIds = [...slots.filter((s) => s.status === 'planned'), ...repair].map((r) => r.calendar_id);\nreturn [\n  {\n    json: {\n      ready: errors.length === 0,\n      errors,\n      table_prefix,\n      slots: slots.map((s) => ({ ...s, persona: personas.find((p) => p.persona_id === s.persona_id) || null })),\n      has_slots: slots.length > 0,\n      needs_repair: repair.length > 0,\n      skipped: calendar.length - slots.length,\n      calendar_total: calendar.length,\n      mark_ids: markIds,\n      mark_filter: (markIds.length ? markIds : ['none']).map((id) => ({ column: 'calendar_id', value: id })),\n      new_campaign_status: ['initialized', 'strategy_ready'].includes(campaign.status) ? 'content_ready' : campaign.status,\n    },\n  },\n];\n"
+      },
+      "id": "615c4883-abe7-4189-a638-346b36d9c263",
+      "name": "Plan Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "is-calendar-ready-",
+              "leftValue": "={{ $json.ready }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "38fa4953-2de4-4afd-ad73-ebbe7ef33b91",
+      "name": "Is Calendar Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ ($json.table_prefix === 'test_' ? '[table_prefix:test_] ' : '') + 'WF-03 has nothing to write for: ' + $json.errors.join('; ') }}"
+      },
+      "id": "5b1818cc-4d25-4f58-a3e5-dce2c3fba5dc",
+      "name": "Reject Calendar",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3600,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "any-slots-to-write-",
+              "leftValue": "={{ $json.has_slots }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "167ca305-a67a-4ae0-a918-925aad1d8836",
+      "name": "Any Slots To Write?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "statuses-need-repair-",
+              "leftValue": "={{ $json.needs_repair }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "087fead1-8d5c-40b5-a49d-aaa9ad169119",
+      "name": "Statuses Need Repair?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3840,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-03 | Build Content Requests\n// One item per calendar slot, in calendar order. The API key is never here.\nconst run = $('Prepare Content Run').first().json;\nconst plan = $('Plan Content').first().json;\nconst docs = $('Parse Config JSON').all().map((i) => (i.json && i.json.data !== undefined ? i.json.data : i.json));\nconst brand = docs.find((x) => x && Array.isArray(x.services) && x.visual);\nconst body = $('Parse Prompt Text').first().json.data.split(/^---$/m).slice(1).join('---').trim();\nconst SLIDES = [{ title: 'max 60 characters', body: 'max 260 characters' }];\nconst SCRIPT = { duration_seconds: 26, scenes: [{ seconds: 4, on_screen_text: 'string', voiceover: 'string', visual: 'string' }] };\nconst RULES = {\n  feed_post: 'This is a single-image feed post: carousel_slides and reel_script must be null.',\n  carousel: 'This is a carousel: carousel_slides has 4 to 7 slides (cover first, call to action last); reel_script must be null.',\n  story: 'This is a story: keep the caption under 300 characters; carousel_slides and reel_script must be null.',\n  reel: 'This is a Reel: reel_script has 3 to 7 scenes, 15 to 60 seconds in total, and scene seconds must add up to duration_seconds. No people on screen; use text and simple graphics. carousel_slides must be null.',\n};\nreturn plan.slots.map((s) => {\n  const p = s.persona;\n  const fill = {\n    brand: JSON.stringify({ niche: brand.niche, description: brand.description, voice: brand.voice }, null, 2),\n    service: JSON.stringify(brand.services.find((x) => x.id === s.service_id) || { id: s.service_id }, null, 2),\n    persona: p ? JSON.stringify({ name: p.persona_name, description: p.description, pain_points: p.pain_points, goals: p.goals }, null, 2) : 'Small-business and startup owners in general',\n    slot: JSON.stringify({ calendar_id: s.calendar_id, day_number: s.day_number, format: s.format, content_pillar: s.content_pillar, service_id: s.service_id, topic: s.topic, goal: s.goal }),\n    format_rules: RULES[s.format],\n    output_shape: JSON.stringify({ hook: 'string', caption: 'string', cta: 'string', hashtags: ['#Tag'], carousel_slides: s.format === 'carousel' ? SLIDES : null, reel_script: s.format === 'reel' ? SCRIPT : null, alt_text: 'string' }, null, 2),\n  };\n  const prompt = body.replace(/\\{\\{(\\w+)\\}\\}/g, (m, k) => (k in fill ? fill[k] : m));\n  return {\n    json: {\n      use_ai: run.ai.enabled,\n      calendar_id: s.calendar_id,\n      url: run.ai.endpoint_template.replace('{model}', encodeURIComponent(run.ai.model)),\n      timeout_ms: run.ai.timeout_ms,\n      pacing_seconds: run.ai.pacing_seconds,\n      gemini_request: { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: run.ai.max_output_tokens, responseMimeType: 'application/json' } },\n    },\n  };\n});\n"
+      },
+      "id": "bc2c6461-fc22-4e1e-ae1f-100121f7d85c",
+      "name": "Build Content Requests",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3840,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "use-gemini-",
+              "leftValue": "={{ $json.use_ai === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "1f7107cf-ae10-4de5-a975-a0b238cb532f",
+      "name": "Use Gemini?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        4080,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "338e2d5a-a25c-487d-a052-c1cbc78280c3",
+      "name": "Loop Over Slots",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        4320,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "ai-still-available-",
+              "leftValue": "={{ !$('Stop Calling AI').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "1125aa65-7552-4a3f-af98-297ef392fdf7",
+      "name": "AI Still Available?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        4560,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $json.pacing_seconds }}",
+        "unit": "seconds"
+      },
+      "id": "713c8265-d3d0-4e56-a65b-173a56b69678",
+      "name": "Pace Gemini Calls",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "position": [
+        4800,
+        -500
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.gemini_request) }}",
+        "options": {
+          "timeout": "={{ $json.timeout_ms }}"
+        }
+      },
+      "id": "51df1383-0bc3-42e7-ae04-7548e43a9593",
+      "name": "Call Gemini API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        5040,
+        -500
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "should-ai-calls-stop-",
+              "leftValue": "={{ $runIndex >= 2 || /credential|api key|api_key|unauthori[sz]ed|authorization|forbidden|permission|bad request|could not be found|not found/i.test(JSON.stringify($json.error)) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "31249b3e-b12a-43e3-a8b0-09b801f37b5b",
+      "name": "Should AI Calls Stop?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        5280,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-03 | Stop Calling AI\n// Reached when a failure cannot be fixed by trying again (no credential, key rejected,\n// unknown model). Once this node has run, the loop skips the remaining calls.\nreturn $input.all().map((i) => ({ json: { error: i.json.error } }));\n"
+      },
+      "id": "8f22675b-14b7-4735-aee6-4feb0f4a4ebb",
+      "name": "Stop Calling AI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5520,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-03 | Skip AI Call: keeps one reply per slot, so replies stay aligned with slots.\nreturn $input.all().map(() => ({ json: { error: 'skipped after an earlier permanent AI failure' } }));\n"
+      },
+      "id": "8b5cd3b6-daf0-4d4d-adc7-386cca9a7946",
+      "name": "Skip AI Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4800,
+        -250
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-03 | Assemble Content\n// Turns each slot into one generated_content row. With AI on, the input holds one Gemini\n// reply (or error) per slot, in slot order. Any missing, failed or rule-breaking reply is\n// replaced by the template content for that slot only.\n// SHA-256 in plain JavaScript (Code nodes on this instance cannot load node:crypto).\n// Used for deterministic IDs and config hashes, not for security. Tested against node:crypto.\nfunction sha256Hex(message) {\n  const K = [\n    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,\n    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,\n    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,\n    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,\n    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,\n    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,\n  ];\n  // UTF-8 encode\n  const bytes = [];\n  for (let i = 0; i < message.length; i++) {\n    let c = message.charCodeAt(i);\n    if (c >= 0xd800 && c <= 0xdbff && i + 1 < message.length) {\n      const d = message.charCodeAt(i + 1);\n      if (d >= 0xdc00 && d <= 0xdfff) {\n        c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00);\n        i++;\n      }\n    }\n    if (c < 0x80) bytes.push(c);\n    else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 63));\n    else if (c < 0x10000) bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));\n    else bytes.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));\n  }\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while (bytes.length % 64 !== 56) bytes.push(0);\n  const hi = Math.floor(bitLen / 0x100000000);\n  const lo = bitLen >>> 0;\n  bytes.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255, (lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);\n  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];\n  const W = new Array(64);\n  const rotr = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let off = 0; off < bytes.length; off += 64) {\n    for (let t = 0; t < 16; t++) {\n      W[t] = ((bytes[off + 4 * t] << 24) | (bytes[off + 4 * t + 1] << 16) | (bytes[off + 4 * t + 2] << 8) | bytes[off + 4 * t + 3]) >>> 0;\n    }\n    for (let t = 16; t < 64; t++) {\n      const s0 = rotr(W[t - 15], 7) ^ rotr(W[t - 15], 18) ^ (W[t - 15] >>> 3);\n      const s1 = rotr(W[t - 2], 17) ^ rotr(W[t - 2], 19) ^ (W[t - 2] >>> 10);\n      W[t] = (W[t - 16] + s0 + W[t - 7] + s1) >>> 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);\n      const ch = (e & f) ^ (~e & g);\n      const t1 = (h + S1 + ch + K[t] + W[t]) >>> 0;\n      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);\n      const maj = (a & b) ^ (a & c) ^ (b & c);\n      const t2 = (S0 + maj) >>> 0;\n      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;\n    }\n    H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;\n    H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;\n  }\n  return H.map((x) => x.toString(16).padStart(8, '0')).join('');\n}\n// JSON with sorted keys, so the same config always gives the same hash.\nfunction stableStringify(v) {\n  if (Array.isArray(v)) return `[${v.map(stableStringify).join(',')}]`;\n  if (v && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stableStringify(v[k])}`).join(',')}}`;\n  return JSON.stringify(v);\n}\n// Strategy rules shared by WF-02 (AI output and template output are checked the same way).\n// contentIssues: honest-marketing checks (no invented statistics, clients, testimonials,\n// guarantees or awards). validateStrategy: shape + IDs from brand.json + calendar rules.\nconst STRATEGY_FORMATS = ['feed_post', 'carousel', 'story', 'reel'];\nconst STRATEGY_GOALS = ['awareness', 'engagement', 'profile_visits', 'follows'];\nconst BANNED_CLAIMS = [\n  [/\\d+(\\.\\d+)?\\s*%/, 'a percentage (statistics are not allowed)'],\n  [/\\b\\d+(\\.\\d+)?\\s*x\\b/i, 'a multiplier like \"10x\"'],\n  [/\\bguarantee(d|s)?\\b/i, 'a guarantee'],\n  [/\\btestimonials?\\b/i, 'a testimonial'],\n  [/\\bcase stud(y|ies)\\b/i, 'a case study'],\n  [/\\b(our|happy|satisfied) (clients|customers)\\b/i, 'a claim about clients'],\n  [/\\b(clients|customers) (say|said|love|trust)\\b/i, 'a claim about clients'],\n  [/\\bproven\\b/i, 'an unproven claim (\"proven\")'],\n  [/\\b(increase|boost|double|triple)\\w* (your )?(sales|revenue|profits?)\\b/i, 'a sales/revenue promise'],\n  [/\\bsave (up to )?(rs\\.?|pkr)?\\s*\\d/i, 'a specific savings figure'],\n  [/\\b(award|certified|certification|#1|number one)\\b/i, 'an award or certification claim'],\n  [/\\b\\d+\\+? years of experience\\b/i, 'a years-of-experience claim'],\n];\n\nfunction contentIssues(text, where) {\n  const out = [];\n  for (const [re, label] of BANNED_CLAIMS) if (re.test(String(text))) out.push(`${where}: contains ${label}`);\n  return out;\n}\n\nfunction validateStrategy(s, brand, durationDays) {\n  const errors = [];\n  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);\n  const str = (v, min, max) => typeof v === 'string' && v.trim().length >= min && v.trim().length <= max;\n  const strArray = (v, min, max) => Array.isArray(v) && v.length >= min && v.length <= max && v.every((x) => str(x, 2, 300));\n  const serviceIds = new Set(brand.services.map((x) => x.id));\n  const segmentIds = new Set(brand.audience_segments.map((x) => x.id));\n  if (!isObj(s)) return ['strategy is not an object'];\n\n  if (!str(s.positioning_statement, 20, 400)) errors.push('positioning_statement must be 20-400 characters');\n  else errors.push(...contentIssues(s.positioning_statement, 'positioning_statement'));\n  if (!strArray(s.key_messages, 3, 5)) errors.push('key_messages must be 3-5 short texts');\n  else s.key_messages.forEach((m, i) => errors.push(...contentIssues(m, `key_messages[${i}]`)));\n\n  const pillars = Array.isArray(s.content_pillars) ? s.content_pillars : [];\n  if (pillars.length < 3 || pillars.length > 5) errors.push('content_pillars must have 3-5 entries');\n  pillars.forEach((p, i) => {\n    if (!isObj(p) || !str(p.name, 2, 40) || !str(p.purpose, 5, 200)) errors.push(`content_pillars[${i}] needs name (2-40) and purpose (5-200)`);\n    else errors.push(...contentIssues(`${p.name} ${p.purpose}`, `content_pillars[${i}]`));\n  });\n  const pillarNames = new Set(pillars.filter(isObj).map((p) => p.name));\n  if (pillarNames.size !== pillars.length) errors.push('content_pillars names must be unique');\n\n  const personas = Array.isArray(s.personas) ? s.personas : [];\n  if (personas.length < 3 || personas.length > 4) errors.push('personas must have 3-4 entries');\n  personas.forEach((p, i) => {\n    const w = `personas[${i}]`;\n    if (!isObj(p)) return errors.push(`${w} is not an object`);\n    if (!str(p.name, 3, 60)) errors.push(`${w}.name must be 3-60 characters`);\n    if (!segmentIds.has(p.segment_id)) errors.push(`${w}.segment_id \"${p.segment_id}\" is not in brand.json`);\n    if (!str(p.description, 10, 300)) errors.push(`${w}.description must be 10-300 characters`);\n    if (!strArray(p.pain_points, 2, 6)) errors.push(`${w}.pain_points must have 2-6 items`);\n    if (!strArray(p.goals, 1, 5)) errors.push(`${w}.goals must have 1-5 items`);\n    if (p.objections !== undefined && p.objections !== null && !strArray(p.objections, 0, 6)) errors.push(`${w}.objections must be a list of texts`);\n    if (!Array.isArray(p.relevant_services) || p.relevant_services.length < 1 || !p.relevant_services.every((x) => serviceIds.has(x))) {\n      errors.push(`${w}.relevant_services must list service IDs from brand.json`);\n    }\n    errors.push(...contentIssues([p.name, p.description, ...(p.pain_points || []), ...(p.goals || []), ...(p.objections || [])].join(' | '), w));\n  });\n\n  const days = Array.isArray(s.calendar) ? s.calendar : [];\n  const dayNumbers = days.map((d) => (isObj(d) ? d.day : null));\n  const expectedDays = Array.from({ length: durationDays }, (_, i) => i + 1);\n  if (JSON.stringify([...dayNumbers].sort((a, b) => a - b)) !== JSON.stringify(expectedDays)) errors.push(`calendar must have exactly days ${expectedDays.join(', ')}`);\n  const formats = new Set();\n  days.forEach((d) => {\n    if (!isObj(d)) return;\n    const items = Array.isArray(d.items) ? d.items : [];\n    if (items.length < 1 || items.length > 3) errors.push(`calendar day ${d.day} must have 1-3 items`);\n    const times = new Set();\n    items.forEach((it, j) => {\n      const w = `calendar day ${d.day} item ${j + 1}`;\n      if (!isObj(it)) return errors.push(`${w} is not an object`);\n      if (!STRATEGY_FORMATS.includes(it.format)) errors.push(`${w}: format must be one of ${STRATEGY_FORMATS.join(', ')}`);\n      else formats.add(it.format);\n      if (!pillarNames.has(it.pillar)) errors.push(`${w}: pillar \"${it.pillar}\" is not one of the content pillars`);\n      if (!serviceIds.has(it.service_id)) errors.push(`${w}: service_id \"${it.service_id}\" is not in brand.json`);\n      if (it.persona_ref !== null && it.persona_ref !== undefined && !(Number.isInteger(it.persona_ref) && it.persona_ref >= 1 && it.persona_ref <= personas.length)) {\n        errors.push(`${w}: persona_ref must be 1-${personas.length} or null`);\n      }\n      if (!str(it.topic, 5, 160)) errors.push(`${w}: topic must be 5-160 characters`);\n      else errors.push(...contentIssues(it.topic, w));\n      if (!STRATEGY_GOALS.includes(it.goal)) errors.push(`${w}: goal must be one of ${STRATEGY_GOALS.join(', ')}`);\n      if (typeof it.time !== 'string' || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(it.time)) errors.push(`${w}: time must be HH:MM (24h, Asia/Karachi)`);\n      else if (times.has(it.time)) errors.push(`${w}: two items on day ${d.day} share the time ${it.time}`);\n      else times.add(it.time);\n    });\n  });\n  for (const f of ['carousel', 'reel', 'story']) if (!formats.has(f)) errors.push(`calendar needs at least one ${f}`);\n  return errors;\n}\n// Content rules shared by WF-03 (Gemini and template content are checked the same way).\n// Uses contentIssues() from strategy-rules.js, which must be inserted before this file.\n// checkContent returns { hard, soft, score }: any hard problem means the content is not used\n// as it is; soft problems only lower the score. Rule-based, not an AI opinion.\nconst CONTENT_LIMITS = { hook: 90, caption: 2200, cta: 40, alt_text: 300, slide_title: 60, slide_body: 260, hashtags_min: 3, hashtags_max: 15, total_tags: 30 };\nconst CONTENT_MIN_SCORE = 70;\nconst CONTENT_BANNED = [\n  [/\\b(100|hundred) ?(%|percent)/i, 'an absolute claim'],\n  [/\\b\\d+(\\.\\d+)?\\s*percent\\b/i, 'a percentage (statistics are not allowed)'],\n  [/\\bbest in (pakistan|town|the (country|world|market))\\b/i, 'a \"best in\" claim'],\n  [/\\b(double|triple) your\\b/i, 'a growth promise'],\n  [/\\b\\d+\\+?\\s*(clients|customers|businesses|companies|brands)\\b/i, 'an invented customer count'],\n  [/\\bour (client|customer)\\b/i, 'a claim about clients'],\n  [/\\b(rs\\.?|pkr)\\s*\\d/i, 'an invented price or amount'],\n  [/\\b(limited time|act now|hurry|last chance|before it'?s too late)\\b/i, 'high-pressure language'],\n  [/https?:\\/\\/|\\bwww\\./i, 'a link that is not in brand.json'],\n  [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/, 'an e-mail address'],\n  [/(\\+92|\\b0)3\\d{2}[\\s-]?\\d{7}\\b/, 'a phone number'],\n  [/PLACEHOLDER/, 'an unfinished placeholder'],\n  [/[\\u0600-\\u06FF]/, 'Urdu script (not requested in brand.json)'],\n];\n\nfunction checkContent(c, format) {\n  const hard = [];\n  const soft = [];\n  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);\n  const text = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= max;\n  if (!isObj(c)) return { hard: ['content is not an object'], soft, score: 0 };\n  const L = CONTENT_LIMITS;\n  for (const f of ['hook', 'caption', 'cta', 'alt_text']) if (!text(c[f], L[f])) hard.push(`${f} must be 1-${L[f]} characters`);\n\n  const tags = Array.isArray(c.hashtags) ? c.hashtags : [];\n  if (tags.length < L.hashtags_min || tags.length > L.hashtags_max) hard.push(`hashtags must have ${L.hashtags_min}-${L.hashtags_max} entries`);\n  if (!tags.every((t) => typeof t === 'string' && /^#[A-Za-z0-9_]+$/.test(t))) hard.push('every hashtag must match #letters_digits');\n  else if (new Set(tags.map((t) => t.toLowerCase())).size !== tags.length) hard.push('hashtags must be unique');\n  const captionTags = (String(c.caption || '').match(/#[A-Za-z0-9_]+/g) || []).length;\n  if (captionTags + tags.length > L.total_tags) hard.push(`more than ${L.total_tags} hashtags in total`);\n\n  const texts = [c.hook, c.caption, c.cta, c.alt_text, ...tags];\n  if (format === 'carousel') {\n    const slides = Array.isArray(c.carousel_slides) ? c.carousel_slides : [];\n    if (slides.length < 3 || slides.length > 10) hard.push('carousel_slides must have 3-10 slides');\n    slides.forEach((s, i) => {\n      if (!isObj(s) || !text(s.title, L.slide_title) || !text(s.body, L.slide_body)) hard.push(`slide ${i + 1} needs a title (max ${L.slide_title}) and body (max ${L.slide_body})`);\n      else texts.push(s.title, s.body);\n    });\n  } else if (c.carousel_slides !== null && c.carousel_slides !== undefined) hard.push('carousel_slides is only allowed for a carousel');\n\n  if (format === 'reel') {\n    const r = c.reel_script;\n    if (!isObj(r) || !Array.isArray(r.scenes) || r.scenes.length < 2 || r.scenes.length > 10) hard.push('reel_script needs 2-10 scenes');\n    else {\n      if (!Number.isFinite(r.duration_seconds) || r.duration_seconds < 15 || r.duration_seconds > 60) hard.push('reel_script.duration_seconds must be 15-60');\n      let sum = 0;\n      r.scenes.forEach((s, i) => {\n        const ok = isObj(s) && Number.isFinite(s.seconds) && s.seconds > 0 && ['on_screen_text', 'voiceover', 'visual'].every((k) => text(s[k], 300));\n        if (!ok) hard.push(`scene ${i + 1} needs seconds, on_screen_text, voiceover and visual`);\n        else {\n          sum += s.seconds;\n          texts.push(s.on_screen_text, s.voiceover, s.visual);\n        }\n      });\n      if (Number.isFinite(r.duration_seconds) && Math.abs(sum - r.duration_seconds) > 1) hard.push(`scene seconds add up to ${sum}, not ${r.duration_seconds}`);\n    }\n  } else if (c.reel_script !== null && c.reel_script !== undefined) hard.push('reel_script is only allowed for a reel');\n\n  const all = texts.filter((t) => typeof t === 'string').join('\\n');\n  hard.push(...contentIssues(all, 'content'));\n  for (const [re, label] of CONTENT_BANNED) if (re.test(all)) hard.push(`content: contains ${label}`);\n\n  if (text(c.caption, L.caption) && c.caption.trim().length < 60) soft.push('caption is very short');\n  if (typeof c.hook === 'string' && c.hook.length > 70) soft.push('hook is long for a phone screen');\n  if (tags.length > 10) soft.push('many hashtags');\n  if (/[A-Z]{5,}\\s+[A-Z]{5,}/.test(all)) soft.push('text in capitals');\n  if ((all.match(/!/g) || []).length > 3) soft.push('many exclamation marks');\n  return { hard: [...new Set(hard)], soft, score: Math.max(0, 100 - soft.length * 10 - hard.length * 40) };\n}\n// Deterministic template content for WF-03: service x pillar text blocks combined with the\n// calendar slot (topic, format). Used when AI is off, a call fails, or its output is rejected.\n// Examples are hypothetical; no statistics, clients, prices or guarantees.\nconst SERVICE_COPY = {\n  svc_ai_chatbot: {\n    label: 'AI chatbots',\n    intro: 'An AI chatbot answers common customer questions on your website or messaging channel, and passes the rest to a person.',\n    tags: ['#AIChatbot', '#CustomerSupport'],\n    education: [\n      ['It answers repeat questions', 'Questions with one clear answer, such as prices or timings, are a good fit.'],\n      ['It works after hours', 'A customer who writes late at night still gets a first reply.'],\n      ['It cannot do everything', 'Complaints and special requests still need a person. A good setup hands them over.'],\n    ],\n    tips: [\n      ['List your repeat questions', 'Write down the questions customers ask you most this week.'],\n      ['Write short, clear answers', 'Use the same words you would use with a customer in your shop.'],\n      ['Decide when a person steps in', 'Choose which topics should always go to you or your team.'],\n    ],\n    use_cases: [\n      ['A customer asks a question', 'For example, a parent asks an academy about class timings.'],\n      ['The chatbot gives the saved answer', 'It replies with the timings the academy has already written down.'],\n      ['A person takes over when needed', 'If the parent wants to discuss something else, the chat goes to the staff.'],\n    ],\n    myths: [\n      ['\"It is only for big companies\"', 'A small shop with the same few questions every day can use one too.'],\n      ['\"It replaces my staff\"', 'It handles repeat questions. People still handle the conversations that matter.'],\n      ['\"It is never wrong\"', 'It can make mistakes, so check its answers and keep them up to date.'],\n    ],\n  },\n  svc_whatsapp: {\n    label: 'WhatsApp automation',\n    intro: 'WhatsApp Business automation sends greetings, answers common questions and shares updates, so fewer messages wait for you.',\n    tags: ['#WhatsAppBusiness', '#WhatsAppAutomation'],\n    education: [\n      ['Greetings go out by themselves', 'New customers get a welcome message as soon as they write.'],\n      ['Updates need less typing', 'Order or booking updates can be sent from your existing records.'],\n      ['You stay in control', 'You decide what is automatic and what you answer yourself.'],\n    ],\n    tips: [\n      ['The welcome reply', 'Greet new customers and tell them when they can expect an answer.'],\n      ['The common-question reply', 'Save one clear answer about price, timing or delivery.'],\n      ['The away reply', 'Let people know you are closed and when you will be back.'],\n    ],\n    use_cases: [\n      ['A buyer sends a message', 'For example, someone asks an online store about their order.'],\n      ['The order record is checked', 'The automation looks up the order status the store has saved.'],\n      ['The buyer gets an update', 'A short message goes back, and the store owner can still join the chat.'],\n    ],\n    myths: [\n      ['\"Quick replies are automation\"', 'With quick replies you still tap send. Automation sends the message for you.'],\n      ['\"It will sound robotic\"', 'You write the messages, so they can sound like you.'],\n      ['\"Everything must be automatic\"', 'Start with one message. Keep personal chats personal.'],\n    ],\n  },\n  svc_lead_mgmt: {\n    label: 'Lead management',\n    intro: 'Automated lead management collects enquiries from forms, ads and chats in one place and reminds you to follow up.',\n    tags: ['#LeadManagement', '#FollowUp'],\n    education: [\n      ['One list for every enquiry', 'Messages, forms and calls end up in the same place.'],\n      ['Reminders to follow up', 'You see who is still waiting for an answer.'],\n      ['It does not sell for you', 'It keeps things organised. The conversation is still yours.'],\n    ],\n    tips: [\n      ['Pick one place for leads', 'A simple sheet is enough to begin with.'],\n      ['Save the same details each time', 'Name, contact, what they asked and the date.'],\n      ['Set a follow-up day', 'Add a reminder for each enquiry, so nobody is forgotten.'],\n    ],\n    use_cases: [\n      ['Enquiries arrive everywhere', 'For example, a startup gets questions by Instagram, e-mail and phone.'],\n      ['Some get lost', 'A message is read on a busy day and never answered.'],\n      ['One list brings them together', 'Each enquiry is added to a single list with a follow-up date.'],\n    ],\n    myths: [\n      ['\"I can remember everyone\"', 'That works on quiet days. A list also works on busy ones.'],\n      ['\"I need expensive software\"', 'You can begin with a simple sheet and add tools later.'],\n      ['\"Follow-ups annoy people\"', 'One polite, useful reminder is part of good service.'],\n    ],\n  },\n  svc_n8n_workflows: {\n    label: 'Workflow automation',\n    intro: 'Workflow automation with n8n connects the tools you already use, so repeat steps such as data entry can run by themselves.',\n    tags: ['#WorkflowAutomation', '#n8n'],\n    education: [\n      ['A trigger starts it', 'Something happens, such as a new form or a new order.'],\n      ['The steps run in order', 'Data is copied, a message is sent or a sheet is updated.'],\n      ['You check the result', 'Good workflows report problems, so a person can fix them.'],\n    ],\n    tips: [\n      ['Find one repeat task', 'Look for something you copy and paste every day.'],\n      ['Write down each step', 'If you can describe it clearly, it may be possible to automate it.'],\n      ['Test with sample data first', 'Try it safely before using it with real customers.'],\n    ],\n    use_cases: [\n      ['An enquiry form is filled in', 'For example, a parent asks an academy about admission.'],\n      ['A new row appears in a sheet', 'The name, class and contact are added without copying by hand.'],\n      ['The office gets a reminder', 'Someone on the team is told to call back.'],\n    ],\n    myths: [\n      ['\"I need to be a programmer\"', 'Many steps are set up visually, though some need technical help.'],\n      ['\"I must change all my tools\"', 'It usually connects the tools you already have.'],\n      ['\"Set it up once and forget it\"', 'Tools change, so workflows need a check from time to time.'],\n    ],\n  },\n};\nconst RECAP_POINTS = [\n  ['AI chatbots', 'Answer common questions and hand the rest to a person.'],\n  ['WhatsApp automation', 'Send greetings, answers and updates with less typing.'],\n  ['Lead management', 'Keep every enquiry in one list with a follow-up date.'],\n  ['Workflow automation', 'Connect your tools so repeat steps run by themselves.'],\n];\nconst FORMAT_CTA = { feed_post: 'Save this for later', carousel: 'Save this and share it', story: 'Reply with your answer', reel: 'Follow for more practical tips' };\nconst BASE_TAGS = ['#SmallBusinessPakistan', '#PakistaniStartups', '#BusinessAutomation'];\n\n// Shorten at a word boundary, without a dangling separator.\nfunction fitText(text, max) {\n  const t = String(text).replace(/\\s+/g, ' ').trim();\n  if (t.length <= max) return t;\n  const cut = t.slice(0, max - 1);\n  return `${cut.slice(0, cut.lastIndexOf(' ') > max / 2 ? cut.lastIndexOf(' ') : max - 1).replace(/[\\s,;:.\\-]+$/, '')}…`;\n}\nfunction pillarKey(name) {\n  const n = String(name || '').toLowerCase();\n  if (/myth|faq|question|doubt/.test(n)) return 'myths';\n  if (/tip|how|step|practical/.test(n)) return 'tips';\n  if (/use case|example|scenario|stor/.test(n)) return 'use_cases';\n  return 'education';\n}\n\nfunction buildTemplateContent(slot) {\n  const copy = SERVICE_COPY[slot.service_id];\n  if (!copy) throw new Error(`no template content for service \"${slot.service_id}\"`);\n  const recap = /\\brecap\\b/i.test(slot.topic);\n  const points = recap ? RECAP_POINTS : copy[pillarKey(slot.content_pillar)];\n  const intro = recap ? 'This week we looked at four ways automation can take repeat work off a small business.' : copy.intro;\n  const hook = fitText(slot.topic, 90);\n  // Only a poll or question box invites a reply; other questions are answered in the text.\n  const asks = slot.format === 'story' && /\\?/.test(slot.topic) && /\\b(poll|question box|quiz|do you|would you)\\b/i.test(slot.topic);\n  const cta = slot.format === 'story' && !asks ? 'Follow for practical tips' : FORMAT_CTA[slot.format];\n  const closing = 'What works depends on your business, so start small and see what helps.';\n  const list = points.map(([t, b]) => `• ${t}: ${b}`).join('\\n');\n  const storyText = asks || recap ? intro : `${intro}\\n\\n${points[0][1]}`;\n  const caption = slot.format === 'story' ? `${hook}\\n\\n${storyText}\\n\\n${cta}.` : `${hook}\\n\\n${intro}\\n\\n${list}\\n\\n${closing}\\n\\n${cta}.`;\n  const content = {\n    hook,\n    caption,\n    cta,\n    hashtags: [...BASE_TAGS, ...(recap ? ['#AIForBusiness', '#WhatsAppBusiness'] : copy.tags)],\n    carousel_slides: null,\n    reel_script: null,\n    alt_text: fitText(`${{ feed_post: 'Graphic', carousel: 'Carousel', story: 'Story graphic', reel: 'Short video' }[slot.format]} about ${recap ? 'automation for small businesses' : copy.label}: ${hook}`, 300),\n  };\n  if (slot.format === 'carousel') {\n    content.carousel_slides = [\n      { title: fitText(slot.topic, 60), body: intro },\n      ...points.map(([title, body]) => ({ title: fitText(title, 60), body })),\n      { title: 'Start small', body: `${closing} ${cta}.` },\n    ];\n  }\n  if (slot.format === 'reel') {\n    const scenes = [\n      { seconds: 4, on_screen_text: hook, voiceover: hook, visual: 'Title text over the animated workflow pattern' },\n      ...points.map(([title, body]) => ({ seconds: 6, on_screen_text: title, voiceover: `${title}. ${body}`, visual: 'Text card with a simple icon; no people shown' })),\n      { seconds: 4, on_screen_text: cta, voiceover: `${closing} ${cta}.`, visual: 'Closing card in the brand colours' },\n    ];\n    content.reel_script = { duration_seconds: scenes.reduce((n, s) => n + s.seconds, 0), scenes };\n  }\n  return content;\n}\nconst run = $('Prepare Content Run').first().json;\nconst plan = $('Plan Content').first().json;\nconst campaign = $('Check Campaign').first().json.campaign;\nconst replies = run.ai.enabled ? $input.all().map((i) => i.json || {}) : [];\nconst now = new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace('Z', '+05:00');\nconst short = (v) => String(v).replace(/\\s+/g, ' ').slice(0, 200);\n\nfunction readReply(res, format) {\n  if (!res) return { reason: 'ai_call_failed: no reply for this slot' };\n  if (res.error) return { reason: `ai_call_failed: ${short(typeof res.error === 'string' ? res.error : res.error.message || JSON.stringify(res.error))}` };\n  const cand = Array.isArray(res.candidates) ? res.candidates[0] : null;\n  const text = cand && cand.content && Array.isArray(cand.content.parts) ? cand.content.parts.map((p) => p.text || '').join('') : '';\n  if (!text) return { reason: `ai_output_invalid: no text (${short((cand && cand.finishReason) || 'empty reply')})` };\n  let value;\n  try {\n    value = JSON.parse(text.trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, ''));\n  } catch (e) {\n    return { reason: 'ai_output_invalid: not valid JSON' };\n  }\n  const check = checkContent(value, format);\n  if (check.hard.length) return { reason: `ai_output_invalid: ${short(check.hard.join('; '))}` };\n  return { value, check };\n}\n\nif (run.ai.enabled && replies.length !== plan.slots.length) throw new Error(`WF-03 expected ${plan.slots.length} AI replies, got ${replies.length}`);\nconst hashes = new Set(($('Read Existing Content').first().json.rows || []).map((r) => r.content_hash));\nconst fallbacks = [];\nconst rows = plan.slots.map((slot, i) => {\n  let source = 'template_fallback';\n  let content;\n  let check;\n  if (run.ai.enabled) {\n    const r = readReply(replies[i], slot.format);\n    if (r.value) {\n      source = 'ai_generated';\n      content = r.value;\n      check = r.check;\n    } else fallbacks.push({ calendar_id: slot.calendar_id, reason: r.reason });\n  }\n  if (!content) {\n    content = buildTemplateContent(slot);\n    check = checkContent(content, slot.format);\n  }\n  const slides = slot.format === 'carousel' ? JSON.stringify(content.carousel_slides) : null;\n  const script = slot.format === 'reel' ? JSON.stringify(content.reel_script) : null;\n  const hash = sha256Hex([content.hook, content.caption, slides || '', script || ''].join('\\n'));\n  const issues = [...check.hard, ...check.soft];\n  let score = check.score;\n  if (hashes.has(hash)) {\n    issues.push('same text as another post');\n    score = Math.min(score, 60);\n  }\n  hashes.add(hash);\n  return {\n    content_id: `CNT-${slot.calendar_id}-v1`,\n    calendar_id: slot.calendar_id,\n    campaign_id: campaign.campaign_id,\n    version: 1,\n    format: slot.format,\n    hook: content.hook.trim(),\n    caption: content.caption.trim(),\n    cta: content.cta.trim(),\n    hashtags: JSON.stringify(content.hashtags),\n    carousel_slides: slides,\n    reel_script: script,\n    alt_text: content.alt_text.trim(),\n    source,\n    model: source === 'ai_generated' ? run.ai.model : null,\n    prompt_version: run.ai.prompt_version,\n    quality_score: score,\n    quality_issues: JSON.stringify(issues),\n    status: check.hard.length === 0 && score >= CONTENT_MIN_SCORE ? 'validated' : 'needs_review',\n    content_hash: hash,\n    created_at: now,\n  };\n});\nreturn [{ json: { rows, fallbacks } }];\n"
+      },
+      "id": "e5b3c5d5-9238-4d41-a98a-13e8a3821e47",
+      "name": "Assemble Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4560,
+        -50
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "insert",
+            "table": "generated_content",
+            "payload": "={{ $('Assemble Content').first().json.rows }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: $('Prepare Content Run').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "55c721a9-c153-42d6-a3a1-7a39009ace32",
+      "name": "Insert Content",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        4800,
+        -50
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "update",
+            "table": "content_calendar",
+            "payload": "={{ { status: 'content_generated' } }}",
+            "filter": "={{ $('Plan Content').first().json.mark_filter }}",
+            "options": "={{ { table_prefix: $('Prepare Content Run').first().json.table_prefix, match: 'any' } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "7c503339-1194-4dde-acf5-de869cfa9625",
+      "name": "Mark Calendar Generated",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        5040,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "update",
+            "table": "campaigns",
+            "payload": "={{ { status: $('Plan Content').first().json.new_campaign_status, updated_at: new Date(Date.now() + 5 * 3600 * 1000).toISOString().replace('Z', '+05:00') } }}",
+            "filter": "={{ { campaign_id: $('Check Campaign').first().json.campaign.campaign_id } }}",
+            "options": "={{ { table_prefix: $('Prepare Content Run').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "ea1f9196-1b0a-4092-a441-b5b7a938bf1c",
+      "name": "Mark Content Ready",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        5280,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-03 | Build Run Result (one shape for new content, repaired statuses and \"nothing to do\")\nconst ran = (name) => {\n  try {\n    return $(name).isExecuted;\n  } catch (e) {\n    return false;\n  }\n};\nconst run = $('Prepare Content Run').first().json;\nconst plan = $('Plan Content').first().json;\nconst campaign = $('Check Campaign').first().json.campaign;\nconst made = ran('Assemble Content') ? $('Assemble Content').first().json : { rows: [], fallbacks: [] };\nconst inserted = ran('Insert Content') ? $('Insert Content').first().json : { count: 0, skipped_duplicates: [] };\nconst count = (f) => made.rows.filter(f).length;\nconst status = plan.has_slots ? 'created' : plan.needs_repair ? 'statuses_repaired' : 'already_exists';\nconst counts = {\n  calendar_items: plan.calendar_total,\n  generated: inserted.count,\n  skipped_duplicates: plan.skipped + (inserted.skipped_duplicates || []).length,\n  ai_generated: count((r) => r.source === 'ai_generated'),\n  template_fallback: count((r) => r.source === 'template_fallback'),\n  needs_review: count((r) => r.status === 'needs_review'),\n};\nconst reasons = [...new Set(made.fallbacks.map((f) => f.reason))];\nconst warnings = [];\nif (made.fallbacks.length) warnings.push(`AI was enabled but ${made.fallbacks.length} of ${made.rows.length} posts use the template (${reasons.slice(0, 3).join(' | ')})`);\nconst message =\n  status === 'created'\n    ? `Content: ${counts.generated} posts (${counts.ai_generated} AI, ${counts.template_fallback} template), ${counts.needs_review} need review${made.fallbacks.length ? `; fallback: ${reasons.slice(0, 2).join(' | ')}` : ''}`\n    : status === 'statuses_repaired'\n      ? `Content already existed; ${plan.mark_ids.length} calendar status(es) repaired`\n      : 'Content already exists for every calendar slot; nothing was written';\nreturn [\n  {\n    json: {\n      ok: true,\n      workflow: $workflow.name,\n      status,\n      campaign_id: campaign.campaign_id,\n      campaign_status: status === 'already_exists' ? campaign.status : plan.new_campaign_status,\n      message,\n      table_prefix: run.table_prefix,\n      ai_enabled: run.ai.enabled,\n      ids: { campaign_id: campaign.campaign_id, content_ids: made.rows.map((r) => r.content_id) },\n      counts,\n      fallbacks: made.fallbacks,\n      warnings,\n    },\n  },\n];\n"
+      },
+      "id": "d85b58e9-e510-4880-acc6-b343cc33ed06",
+      "name": "Build Run Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5520,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "log",
+            "table": "={{ null }}",
+            "payload": "={{ { workflow: $workflow.name, execution_id: String($execution.id), level: $json.warnings.length ? 'warn' : 'info', event: 'content_' + $json.status, entity_id: $json.campaign_id, message: $json.message } }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: $('Prepare Content Run').first().json.table_prefix } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "7b4d1dd7-42c2-46f9-a1f0-6176f2550c66",
+      "name": "Log Content Run",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        5760,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// WF-03 | Return Run Result: the summary is the last output, after it was logged.\nreturn [{ json: $('Build Run Result').first().json }];\n"
+      },
+      "id": "9d2a9a55-31a9-4f1d-aa65-a27c132d364b",
+      "name": "Return Run Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6000,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Start Manually": {
+      "main": [
+        [
+          {
+            "node": "Read Config Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive Content Request": {
+      "main": [
+        [
+          {
+            "node": "Read Config Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Config Files": {
+      "main": [
+        [
+          {
+            "node": "Parse Config JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Config JSON": {
+      "main": [
+        [
+          {
+            "node": "Read Content Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Content Prompt": {
+      "main": [
+        [
+          {
+            "node": "Parse Prompt Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Prompt Text": {
+      "main": [
+        [
+          {
+            "node": "Prepare Content Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Content Run": {
+      "main": [
+        [
+          {
+            "node": "Is Request Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Request Valid?": {
+      "main": [
+        [
+          {
+            "node": "Find Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Invalid Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Campaign": {
+      "main": [
+        [
+          {
+            "node": "Check Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Campaign": {
+      "main": [
+        [
+          {
+            "node": "Is Campaign Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Campaign Ready?": {
+      "main": [
+        [
+          {
+            "node": "Read Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Calendar": {
+      "main": [
+        [
+          {
+            "node": "Read Personas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Personas": {
+      "main": [
+        [
+          {
+            "node": "Read Existing Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Content": {
+      "main": [
+        [
+          {
+            "node": "Plan Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Content": {
+      "main": [
+        [
+          {
+            "node": "Is Calendar Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Calendar Ready?": {
+      "main": [
+        [
+          {
+            "node": "Any Slots To Write?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Slots To Write?": {
+      "main": [
+        [
+          {
+            "node": "Build Content Requests",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Statuses Need Repair?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Statuses Need Repair?": {
+      "main": [
+        [
+          {
+            "node": "Mark Calendar Generated",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Run Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Content Requests": {
+      "main": [
+        [
+          {
+            "node": "Use Gemini?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Gemini?": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Assemble Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Slots": {
+      "main": [
+        [
+          {
+            "node": "Assemble Content",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Still Available?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Still Available?": {
+      "main": [
+        [
+          {
+            "node": "Pace Gemini Calls",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip AI Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pace Gemini Calls": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini API": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Should AI Calls Stop?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should AI Calls Stop?": {
+      "main": [
+        [
+          {
+            "node": "Stop Calling AI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop Calling AI": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip AI Call": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assemble Content": {
+      "main": [
+        [
+          {
+            "node": "Insert Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Content": {
+      "main": [
+        [
+          {
+            "node": "Mark Calendar Generated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Calendar Generated": {
+      "main": [
+        [
+          {
+            "node": "Mark Content Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Content Ready": {
+      "main": [
+        [
+          {
+            "node": "Build Run Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Run Result": {
+      "main": [
+        [
+          {
+            "node": "Log Content Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Content Run": {
+      "main": [
+        [
+          {
+            "node": "Return Run Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": false,
+    "callerPolicy": "workflowsFromSameOwner",
+    "timezone": "Asia/Karachi",
+    "errorWorkflow": "Wf99ErrorHandler",
+    "executionTimeout": 1500
+  },
+  "staticData": null,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "generatedBy": "scripts/build-workflows.mjs"
+  },
+  "tags": []
+}
