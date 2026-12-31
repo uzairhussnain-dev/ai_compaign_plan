@@ -48,10 +48,10 @@ Nothing is ever published automatically, and a post marked as published can't be
 In **Meta Ads Manager**: Awareness or Engagement objective, Pakistan, small business and startup interests, **total PKR 2,000 over 5 days**.
 Review and pay yourself. The system has no ability to create or fund ads.
 
-## 4. Track results daily (Phase 3)
+## 4. Track results daily
 
-1. Export the CSV from Ads Manager (ad level, by day; columns in [INTEGRATIONS.md §4](INTEGRATIONS.md)).
-2. Upload it in the **WF-06** form. Importing the same file twice is detected and ignored.
+1. In Ads Manager open the **Ads** tab, set the dates to the campaign, choose **Breakdown → Time → Day**, and export as **CSV** (columns in [INTEGRATIONS.md §4](INTEGRATIONS.md)).
+2. Put the file in `assets/generated/imports/` and run **WF-06** in the editor. You can leave old files there; each file is imported only once, and a newer export corrects earlier days.
 3. Run **WF-07**. It computes engagement rate, CTR, CPM, CPC and cost per result from **actual** data only, and keeps
    AI opinions separate from calculated facts. Missing data is reported as missing.
 

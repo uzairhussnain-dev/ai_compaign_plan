@@ -1,0 +1,1099 @@
+{
+  "id": "WfT06AdResultTst",
+  "name": "TEST | WF-06 Ad Performance Monitoring Tests",
+  "description": "Imports fictional Ads Manager exports into test_ tables: first import, same file again, later correction, and refused files. Drops the test tables.",
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "cd53c454-42f7-49c5-a9cf-36f90638d57a",
+      "name": "Start Tests",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "09aadcb2-7401-4aae-ada1-c13d9c2dfc56",
+      "name": "Receive Runner Call",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "drop_test_tables",
+            "table": "={{ null }}",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: 'test_' } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "afa220f4-2c2d-4009-a2f3-4073791bbf99",
+      "name": "Drop Old Test Tables",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        240,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Di9njXxf9J5ODYGa",
+          "cachedResultName": "WF-01 | Campaign Initialization",
+          "cachedResultUrl": "/workflow/Di9njXxf9J5ODYGa"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "start_date": "2099-12-15",
+            "campaign_name": "Automated ad results test",
+            "table_prefix": "test_",
+            "overrides": "={{ null }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "start_date",
+              "displayName": "start_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "campaign_name",
+              "displayName": "campaign_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table_prefix",
+              "displayName": "table_prefix",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "overrides",
+              "displayName": "overrides",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "606dc9ae-7ea9-4332-a192-0c0553cddf2b",
+      "name": "Create Campaign",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf02Strategist01",
+          "cachedResultName": "WF-02 | AI Marketing Strategist",
+          "cachedResultUrl": "/workflow/Wf02Strategist01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "campaign_id": "={{ $json.campaign_id }}",
+            "table_prefix": "test_",
+            "ai_override": "={{ { enabled: false } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "campaign_id",
+              "displayName": "campaign_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table_prefix",
+              "displayName": "table_prefix",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "ai_override",
+              "displayName": "ai_override",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "428cd1df-f353-48c9-a3ca-311923479867",
+      "name": "Plan Campaign",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf03ContentGen01",
+          "cachedResultName": "WF-03 | AI Content Generator",
+          "cachedResultUrl": "/workflow/Wf03ContentGen01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "campaign_id": "={{ $json.campaign_id }}",
+            "table_prefix": "test_",
+            "ai_override": "={{ { enabled: false } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "campaign_id",
+              "displayName": "campaign_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table_prefix",
+              "displayName": "table_prefix",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "ai_override",
+              "displayName": "ai_override",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "8c5cb990-7800-421a-aeb1-b470131ba477",
+      "name": "Write Content",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "update",
+            "table": "campaigns",
+            "payload": "={{ { status: 'creatives_ready' } }}",
+            "filter": "={{ { campaign_id: $('Create Campaign').first().json.campaign_id } }}",
+            "options": "={{ { table_prefix: 'test_' } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "a9517876-bf49-43e6-aed9-5ba775cde097",
+      "name": "Set Creatives Ready",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// TEST | WF-06: runs in order. All numbers are fictional (tests/fixtures/ads).\nconst id = $('Create Campaign').first().json.campaign_id;\nif (!id || $input.first().json.count !== 1) throw new Error(`test setup failed: ${JSON.stringify($input.first().json).slice(0, 200)}`);\nreturn [\n  { name: 'empty folder is refused', folder: 'empty', expect_error: 'no CSV file in assets/generated/_test-imports/empty/' },\n  { name: 'first export: one day imported, totals line skipped', folder: 'day1', checks: { status: 'imported', 'counts.files_new': 1, 'counts.rows_new': 1, 'totals.spend': 310.25, 'totals.budget_used_pct': 15.5, campaign_status: 'running' } },\n  { name: 'same file again changes nothing', folder: 'day1', checks: { status: 'no_new_files', 'counts.files_already_imported': 1, 'counts.rows_new': 0, 'counts.rows_updated': 0, 'totals.spend': 310.25 } },\n  { name: 'later export: day 1 corrected, day 2 added, other dates left out', folder: 'day2', checks: { status: 'imported', 'counts.files_new': 1, 'counts.files_already_imported': 1, 'counts.rows_new': 1, 'counts.rows_updated': 1, 'counts.rows_outside_dates': 1, 'totals.spend': 1650.75, 'totals.budget_used_pct': 82.5 }, warns: ['BUDGET: 82.5%', 'outside 2099-12-15 to 2099-12-19'] },\n  { name: 'the older file in the folder never overwrites newer numbers', folder: 'day1', checks: { status: 'no_new_files', 'totals.spend': 1650.75 } },\n  { name: 'another currency is refused', folder: 'usd', expect_error: 'the currency is USD, expected PKR' },\n  { name: 'an export without a daily breakdown is refused', folder: 'no-day', expect_error: 'not one day' },\n  { name: 'text instead of a number is refused', folder: 'bad-number', expect_error: '\"about 300\" is not a valid number' },\n  { name: 'missing campaign is refused', folder: 'day1', campaign_id: 'CMP-20991215-deadbeef', expect_error: 'was not found in test_campaigns' },\n  { name: 'malformed campaign_id is refused', folder: 'day1', campaign_id: 'x', expect_error: 'is not a valid campaign ID' },\n].map(({ folder, ...c }) => ({ json: { campaign_id: id, table_prefix: 'test_', test_override: { folder }, ...c } }));\n"
+      },
+      "id": "08aff9b1-1fb3-4d1b-a279-5ce1a4aa0cf6",
+      "name": "Build Test Cases",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf06AdResults001",
+          "cachedResultName": "WF-06 | Ad Performance Monitoring",
+          "cachedResultUrl": "/workflow/Wf06AdResults001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "campaign_id": "={{ $json.campaign_id ?? null }}",
+            "table_prefix": "={{ $json.table_prefix ?? null }}",
+            "test_override": "={{ $json.test_override ?? null }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "campaign_id",
+              "displayName": "campaign_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table_prefix",
+              "displayName": "table_prefix",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "test_override",
+              "displayName": "test_override",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "5040e642-c8b0-44ce-a963-9c4a66568b0d",
+      "name": "Run WF-06",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1680,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "ad_analytics",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: 'test_', limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "48e42c9e-e30d-46a3-a2e7-6b84c8af2cd2",
+      "name": "Read Results",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1920,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "campaigns",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: 'test_', limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "dc607fdb-5e88-444e-ad68-70d16966961b",
+      "name": "Read Campaigns",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2160,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "execution_log",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: 'test_', limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "edd43b10-85e8-4b51-a45a-c61527fc6380",
+      "name": "Read Execution Log",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2400,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "list",
+            "table": "error_log",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: 'test_', limit: 1000 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "2c94f3dd-3c72-4b6c-aa00-580457974b78",
+      "name": "Read Error Log",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2640,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// TEST | WF-06: responses, then the stored rows, campaign status and logs.\nconst cases = $('Build Test Cases').all().map((i) => i.json);\nconst results = $('Run WF-06').all().map((i) => i.json);\nconst rows = (n) => $(n).first().json.rows || [];\nconst get = (o, p) => p.split('.').reduce((x, k) => (x === null || x === undefined ? undefined : x[k]), o);\nconst report = [];\nconst add = (name, problems) => report.push({ case: report.length + 1, name, pass: problems.length === 0, problems });\ncases.forEach((c, i) => {\n  const r = results[i] || {};\n  if (c.expect_error) add(c.name, String(r.error || '').includes(c.expect_error) ? [] : [`expected \"${c.expect_error}\", got ${JSON.stringify(r).slice(0, 250)}`]);\n  else add(c.name, r.error ? [String(r.error)] : [\n    ...Object.entries(c.checks).filter(([k, v]) => get(r, k) !== v).map(([k, v]) => `${k} should be ${JSON.stringify(v)} (got ${JSON.stringify(get(r, k))})`),\n    ...(c.warns || []).filter((w) => !r.warnings.some((x) => x.includes(w))).map((w) => `no warning \"${w}\"`),\n  ]);\n});\nconst id = cases[0].campaign_id;\nconst stored = rows('Read Results').sort((a, b) => a.report_date.localeCompare(b.report_date));\nconst want = [\n  { report_date: '2099-12-15', amount_spent: 400.25, reach: 3000, impressions: 4000, link_clicks: 20, post_engagement: 60, profile_visits: 0, results: 3000, cost_per_result_reported: null },\n  { report_date: '2099-12-16', amount_spent: 1250.5, reach: 5100, impressions: 7200, link_clicks: 31, post_engagement: 88, profile_visits: 4, results: 5100, cost_per_result_reported: null },\n];\nconst p = stored.length === 2 ? [] : [`${stored.length} rows (expected 2)`];\nwant.forEach((w, i) => {\n  const r = stored[i] || {};\n  for (const [k, v] of Object.entries(w)) if (r[k] !== v) p.push(`${w.report_date} ${k}: ${JSON.stringify(r[k])} (expected ${JSON.stringify(v)})`);\n  if (r.content_id !== `CNT-CAL-${id}-D2-02-v1`) p.push(`${w.report_date}: linked to ${r.content_id}`);\n  if (r.source !== 'csv_import' || r.currency !== 'PKR' || !/^IMP-\\d{8}T\\d{6}-[0-9a-f]{8}$/.test(r.import_batch_id || '') || !/\\+05:00$/.test(r.imported_at || '')) p.push(`${w.report_date}: source, currency, batch or time`);\n});\nadd('stored rows: exact numbers, empty stays null, 0 stays 0, linked to the post', p);\nconst camp = rows('Read Campaigns').find((r) => r.campaign_id === id);\nadd('campaign is marked running', camp && camp.status === 'running' ? [] : [String(camp && camp.status)]);\nconst events = {};\nfor (const r of rows('Read Execution Log').filter((x) => x.workflow === 'WF-06 | Ad Performance Monitoring')) events[r.event] = (events[r.event] || 0) + 1;\nconst got = JSON.stringify(Object.fromEntries(Object.entries(events).sort()));\nadd('each file is remembered once, each run logged once', got === '{\"ad_file_imported\":2,\"ad_results_imported\":2,\"ad_results_no_new_files\":2}' ? [] : [got]);\nconst errs = rows('Read Error Log').filter((r) => r.workflow === 'WF-06 | Ad Performance Monitoring').map((r) => r.error_message);\nconst wanted = cases.filter((c) => c.expect_error).map((c) => c.expect_error);\nadd('refused imports logged by WF-99', [...(errs.length === wanted.length ? [] : [`${errs.length} rows (expected ${wanted.length})`]), ...wanted.filter((w) => !errs.some((e) => e.includes(w)))]);\nconst failed = report.filter((r) => !r.pass).length;\nreturn [{ json: { suite: 'WF-06 Ad Performance Monitoring', total: report.length, passed: report.length - failed, failed, report } }];\n"
+      },
+      "id": "1ffd458b-0690-4a40-a747-96b1bbfb4a7f",
+      "name": "Check Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Wf00DataAccess01",
+          "cachedResultName": "WF-00 | Data Access",
+          "cachedResultUrl": "/workflow/Wf00DataAccess01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "drop_test_tables",
+            "table": "={{ null }}",
+            "payload": "={{ null }}",
+            "filter": "={{ null }}",
+            "options": "={{ { table_prefix: 'test_' } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "table",
+              "displayName": "table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filter",
+              "displayName": "filter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "options",
+              "displayName": "options",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "d7909732-3b54-449c-a6c5-6a17c4391929",
+      "name": "Drop Test Tables",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        3120,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// TEST | WF-06: report after cleanup; fail the run if anything failed.\nconst summary = $('Check Results').first().json;\nconst cleanup = $input.first().json;\nconst report = [...summary.report];\nconst cleanOk = !cleanup.error && cleanup.ok === true;\nreport.push({ case: report.length + 1, name: 'test tables dropped afterwards', pass: cleanOk, problems: cleanOk ? [] : [`cleanup failed: ${cleanup.error || 'not ok'}`] });\nconst failed = report.filter((r) => !r.pass);\nif (failed.length) throw new Error(`WF-06 tests failed: ${JSON.stringify({ failed: failed.map((f) => ({ case: f.case, name: f.name, problems: f.problems })) })}`);\nreturn [{ json: { ...summary, total: report.length, passed: report.length, failed: 0, report } }];\n"
+      },
+      "id": "a05f1633-f4e0-44f7-a27f-8d084c205eeb",
+      "name": "Report Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Receive Runner Call": {
+      "main": [
+        [
+          {
+            "node": "Drop Old Test Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Tests": {
+      "main": [
+        [
+          {
+            "node": "Drop Old Test Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drop Old Test Tables": {
+      "main": [
+        [
+          {
+            "node": "Create Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Campaign": {
+      "main": [
+        [
+          {
+            "node": "Plan Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Campaign": {
+      "main": [
+        [
+          {
+            "node": "Write Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Content": {
+      "main": [
+        [
+          {
+            "node": "Set Creatives Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Creatives Ready": {
+      "main": [
+        [
+          {
+            "node": "Build Test Cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Test Cases": {
+      "main": [
+        [
+          {
+            "node": "Run WF-06",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run WF-06": {
+      "main": [
+        [
+          {
+            "node": "Read Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Results": {
+      "main": [
+        [
+          {
+            "node": "Read Campaigns",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Campaigns": {
+      "main": [
+        [
+          {
+            "node": "Read Execution Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Execution Log": {
+      "main": [
+        [
+          {
+            "node": "Read Error Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Error Log": {
+      "main": [
+        [
+          {
+            "node": "Check Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Results": {
+      "main": [
+        [
+          {
+            "node": "Drop Test Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drop Test Tables": {
+      "main": [
+        [
+          {
+            "node": "Report Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": false,
+    "callerPolicy": "workflowsFromSameOwner",
+    "timezone": "Asia/Karachi"
+  },
+  "staticData": null,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "generatedBy": "scripts/build-workflows.mjs"
+  },
+  "tags": []
+}

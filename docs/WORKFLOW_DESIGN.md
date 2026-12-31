@@ -10,7 +10,8 @@ Specification for the ten n8n workflows.
 | WF-03 AI Content Generator | **Built (Phase 3)**: `workflows/WF-03-ai-content-generator.json` (ID `Wf03ContentGen01`), imported inactive |
 | WF-04 Creative Generator | **Built (Phase 3)**: `workflows/WF-04-creative-generator.json` (ID `Wf04CreativeGen1`), imported inactive |
 | WF-05 Content Approval and Publishing | **Built (Phase 3)**: `workflows/WF-05-content-approval-publishing.json` (ID `Wf05ApprovePost1`), imported inactive |
-| WF-06 … WF-08 | Designed, not yet built |
+| WF-06 Ad Performance Monitoring | **Built (Phase 3)**: `workflows/WF-06-ad-performance.json` (ID `Wf06AdResults001`), imported inactive |
+| WF-07, WF-08 | Designed, not yet built |
 
 The JSON is generated: Code-node JavaScript lives in `workflows/src/`, node layout in `scripts/workflows/*.mjs`, and `npm run build:workflows` writes the JSON (`--check` fails if it drifts). Do not hand-edit the JSON; edit the sources and rebuild.
 
@@ -172,14 +173,20 @@ These are copied into the Code nodes that need them (Code nodes cannot import pr
 
 ## 9. WF-06 | Ad Performance Monitoring
 
+**File:** `workflows/WF-06-ad-performance.json` · **ID:** `Wf06AdResults001` · **Sources:** `workflows/src/wf-06/`, `workflows/src/_shared/ads-csv.js`, `scripts/workflows/wf-06-ad-performance.mjs`
+
 | | |
 |---|---|
-| Triggers | **Form Trigger "Import Ads Manager CSV"** (file upload), Manual (reads `generated/imports/*.csv`), Execute Workflow Trigger. Optional Schedule Trigger (daily 10:00 PKT, **disabled**) for the API path. |
-| CSV path | `Extract From File (CSV)` → `Compute File Hash` → WF-00 `exists` import batch → `Map Ads Manager Columns` (header aliases, e.g. "Amount spent (PKR)" → amount_spent, "Reach", "Impressions", "Link clicks", "Post engagement", "Instagram profile visits", "Results", "Result type", "Cost per result", "Reporting starts", "Ad set name", "Ad name") → `Validate Metrics` (numbers ≥ 0, impressions ≥ reach, dates inside the campaign, currency PKR; **empty stays null**) → WF-00 `upsert ad_analytics` |
-| API path (optional) | Only when `ads.meta_marketing_api.enabled` and the credential exist: HTTP Request `GET /act_<id>/insights` with read-only fields, `level=ad`, `time_increment=1` → same mapping → upsert. Read-only; there are no write calls to Meta. |
-| Budget watch | Sums `amount_spent`. At 80 % / 100 % of `budget_cap`, adds a warning to the output and `execution_log`. Recommendations never suggest spending beyond PKR 2,000. |
-| Output | `{ ok, source, rows_imported, rows_updated, duplicate_file, missing_fields_summary, spend_to_date, budget_used_pct, warnings }` |
-| Test | A small CSV fixture clearly marked TEST, with fictional numbers, used only to test parsing and isolated in `test_` tables → rows imported; the same file again → `duplicate_file:true`. **Test data never enters the real tables.** |
+| Triggers | **Manual Trigger** (newest campaign with finished creatives, prefix `mkt_`) and **Execute Workflow Trigger** `{ campaign_id?, table_prefix?, test_override? }`. Error workflow `Wf99ErrorHandler`. |
+| Input files | Every `*.csv` in `assets/generated/imports/` (test runs: `_test-imports/<folder>/`). The files are only read, never moved or changed. |
+| Steps | `Find Campaign` → `Read Content`, `Read Existing Results`, `Read Import History` (WF-00) → `Read CSV Files` → **`Plan Import`** → WF-00 `upsert ad_analytics` (new or changed rows only) → `Remember Imported Files` → `Update Campaign Status` (`creatives_ready` → `running`) → `Log Import Run` → `Return Run Result` |
+| Files | A file is imported once: its SHA-256 is kept in `execution_log` (`ad_file_imported`). An older export left in the folder can't overwrite newer numbers. If two new files cover the same day, the higher (later) numbers win. If any new file is refused, nothing is imported. |
+| Refused | No CSV file, not an Ads Manager export, no daily breakdown, no ad name, a currency other than PKR (never converted), unclear dates such as `01/04/2027`, invalid numbers, extra breakdowns (age, placement). |
+| Rows | `record_id` = `ADR-<date>-<hash of campaign, ad set, ad, date>`, so a later export updates the row. Values are stored as reported; an empty cell is `null`, a reported 0 is 0. The totals line is skipped. Days outside the campaign are left out with a warning. An ad named after its post (`D2-02 Reel`) is linked to it. |
+| Budget watch | Warns at 80 % and 100 % of the campaign budget. It can't stop an ad; you do that in Ads Manager. |
+| Output | `{ ok, status: "imported" \| "no_change" \| "no_new_files", counts, totals: { spend, budget_used_pct, … }, days, missing_days, ignored_columns, warnings }`. A total is `null` when any row lacks the value; reach is never added across ads. |
+| Not built | Upload form (needs a published workflow) and the Meta Marketing API path (needs a Meta app; the CSV has the same data). |
+| Tests | Offline: `tests/wf06.test.mjs`. Live: `TEST \| WF-06 …` with fictional exports from `tests/fixtures/ads/`. The column names must still be checked against the first real export. |
 
 ## 10. WF-07 | AI Performance Analyst
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Live workflow tests inside the n8n server.
-#   bash scripts/test-workflows.sh            # all suites: WF-00, WF-99, WF-01, WF-02, WF-03, WF-04, WF-05
-#   bash scripts/test-workflows.sh wf00|wf99|wf01|wf02|wf03|wf04|wf05  # one or more suites
+#   bash scripts/test-workflows.sh            # all suites: WF-00, WF-99, WF-01, WF-02, WF-03, WF-04, WF-05, WF-06
+#   bash scripts/test-workflows.sh wf00|wf99|wf01|wf02|wf03|wf04|wf05|wf06  # one or more suites
 #
 # Why it works this way (n8n 3.5.6):
 #   - `n8n execute` (CLI) cannot load the Data Table module, so tests must run in the server.
@@ -30,12 +30,13 @@ ROUNDS=(
   "WfT03MockServer1 WfT03GeminiMock1"
   "WfT03ContentTst1 WfT04BuildAssets"
   "WfT04SyncRenders WfT05BuildReview"
-  "WfT05ReviewPosts"
+  "WfT05ReviewPosts Wf06AdResults001"
+  "WfT06AdResultTst"
   "WfTLiveRunner001"
 )
 read -r -a ORDER <<<"${ROUNDS[*]}"
 suites=("$@")
-[ ${#suites[@]} -eq 0 ] && suites=(wf00 wf99 wf01 wf02 wf03 wf04 wf05)
+[ ${#suites[@]} -eq 0 ] && suites=(wf00 wf99 wf01 wf02 wf03 wf04 wf05 wf06)
 
 n8n_cli() { docker exec "$CONTAINER" n8n "$@" 2>&1 | grep -v -E 'license SDK|^\s*$' || true; }
 # Reads the database (read-only, 0.05 s) instead of starting an n8n process (6 s).
@@ -127,10 +128,15 @@ run_with_render() {
   return $ok
 }
 # Only files made by the tests: _test-*.json and _test/.
-clean_test_files() { rm -rf assets/generated/_test assets/generated/_test-*.render-job.json assets/generated/_test-*.publishing-package.json; }
+clean_test_files() { rm -rf assets/generated/_test assets/generated/_test-*.render-job.json assets/generated/_test-*.publishing-package.json assets/generated/_test-imports; }
 
 status=0
 for s in "${suites[@]}"; do
-  if [ "$s" = wf04 ] || [ "$s" = wf05 ]; then run_with_render "$s" || status=1; else run_suite "$s" || status=1; fi
+  if [ "$s" = wf06 ]; then
+    clean_test_files
+    cp -r tests/fixtures/ads assets/generated/_test-imports
+    run_suite wf06 || status=1
+    clean_test_files
+  elif [ "$s" = wf04 ] || [ "$s" = wf05 ]; then run_with_render "$s" || status=1; else run_suite "$s" || status=1; fi
 done
 exit $status

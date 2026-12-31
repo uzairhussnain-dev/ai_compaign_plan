@@ -1,7 +1,7 @@
 {
   "id": "WfTLiveRunner001",
   "name": "TEST | Live Test Runner",
-  "description": "Starts the TEST harnesses inside the n8n server. POST {\"suite\":\"ping\"|\"wf00\"|\"wf99\"|\"wf01\"|\"wf02\"|\"wf03\"|\"wf04-build\"|\"wf04-rendered\"|\"wf05-build\"|\"wf05-rendered\"}. Localhost only; published only during npm run test:workflows.",
+  "description": "Starts the TEST harnesses inside the n8n server. POST {\"suite\":\"ping\"|\"wf00\"|\"wf99\"|\"wf01\"|\"wf02\"|\"wf03\"|\"wf04-build\"|\"wf04-rendered\"|\"wf05-build\"|\"wf05-rendered\"|\"wf06\"}. Localhost only; published only during npm run test:workflows.",
   "active": false,
   "isArchived": false,
   "nodes": [
@@ -270,6 +270,30 @@
               },
               "renameOutput": true,
               "outputKey": "wf05-rendered"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "route-wf06",
+                    "leftValue": "={{ $json.body.suite }}",
+                    "rightValue": "wf06",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "wf06"
             }
           ]
         },
@@ -527,6 +551,31 @@
         1600
       ],
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WfT06AdResultTst",
+          "cachedResultName": "TEST | WF-06 Ad Performance Monitoring Tests",
+          "cachedResultUrl": "/workflow/WfT06AdResultTst"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "e366c863-05b0-4a13-a6df-8f6c6c583824",
+      "name": "Run WF-06 Suite",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        1800
+      ],
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -609,6 +658,13 @@
         [
           {
             "node": "Run WF-05 Suite, Part 2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run WF-06 Suite",
             "type": "main",
             "index": 0
           }

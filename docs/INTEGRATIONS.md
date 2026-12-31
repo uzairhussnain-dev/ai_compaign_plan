@@ -103,7 +103,7 @@ Notes:
 - **Daily CSV export for WF-06:** Ads Manager → Reports → Export → CSV, at ad level, broken down by **Day**, with the columns:
   Reporting starts, Campaign name, Ad set name, Ad name, Amount spent (PKR), Reach, Impressions, Frequency,
   Link clicks, Post engagement, Instagram profile visits, Results, Result indicator, Cost per result.
-  Upload it in the WF-06 form, or place it in `assets/generated/imports/`. *(Column names re-checked in Phase 5.)*
+  Put the file in `assets/generated/imports/` and run WF-06. *(Column names still to be checked against the first real export.)*
 
 ## 5. Instagram Graph API publishing (optional, disabled)
 
